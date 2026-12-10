@@ -35,14 +35,23 @@ self.addEventListener('fetch', (event) => {
 
   // Thumbnails are immutable per video id — serve from cache first.
   if (isThumb) {
+    const report = (msg) => self.clients.matchAll().then((cls) => cls.forEach((c) => c.postMessage({ dbg: msg })));
     event.respondWith(
-      caches.match(event.request).then((hit) => hit || fetch(event.request).then((response) => {
-        if (response.ok || response.type === 'opaque') {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+      (async () => {
+        try {
+          const hit = await caches.match(event.request);
+          if (hit) return hit;
+          const response = await fetch(event.request);
+          if (response.ok || response.type === 'opaque') {
+            const copy = response.clone();
+            caches.open(CACHE).then((cache) => cache.put(event.request, copy)).catch((e) => report('put: ' + e));
+          }
+          return response;
+        } catch (e) {
+          report('thumb-fetch: ' + (e && e.message) + ' ' + new URL(event.request.url).hostname);
+          throw e;
         }
-        return response;
-      }))
+      })()
     );
     return;
   }

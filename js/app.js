@@ -365,6 +365,9 @@ document.addEventListener('keydown', (event) => {
 
 if ('serviceWorker' in navigator) {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data && e.data.dbg) (window.__swDbg = window.__swDbg || []).push(e.data.dbg);
+  });
 }
 
 render();
