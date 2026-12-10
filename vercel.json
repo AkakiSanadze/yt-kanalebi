@@ -1,5 +1,5 @@
 {
-  "functions": { "api/feed.js": { "maxDuration": 15 } },
+  "functions": { "api/feed.js": { "maxDuration": 25 } },
   "headers": [
     {
       "source": "/(.*)",

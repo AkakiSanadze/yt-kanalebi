@@ -1,4 +1,4 @@
-const CACHE = 'ytk-v3';
+const CACHE = 'ytk-v4';
 const SHELL = [
   './',
   'index.html',
@@ -12,8 +12,11 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).catch(() => {}));
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.addAll(SHELL);
+    self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
@@ -27,12 +30,27 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.pathname.startsWith('/api/')) return;
-  if (url.origin !== location.origin && !url.hostname.endsWith('ytimg.com')) return;
+  const isThumb = url.hostname.endsWith('ytimg.com');
+  if (!isThumb && url.origin !== location.origin) return;
+
+  // Thumbnails are immutable per video id — serve from cache first.
+  if (isThumb) {
+    event.respondWith(
+      caches.match(event.request).then((hit) => hit || fetch(event.request).then((response) => {
+        if (response.ok || response.type === 'opaque') {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+        }
+        return response;
+      }))
+    );
+    return;
+  }
 
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        if (response.ok || response.type === 'opaque') {
+        if (response.ok) {
           const copy = response.clone();
           caches.open(CACHE).then((cache) => cache.put(event.request, copy));
         }

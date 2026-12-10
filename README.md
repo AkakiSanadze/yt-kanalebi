@@ -22,7 +22,7 @@ vercel dev --listen 3010
 ## ტესტები
 
 ```bash
-node --test tests/          # 27 ტესტი: input ნორმალიზაცია, RSS პარსერი, storage
+node --test tests/          # 28 ტესტი: input ნორმალიზაცია, RSS პარსერი, storage
 node tests/api.smoke.js     # ცოცხალი პროქსის შემოწმება (ინტერნეტი საჭიროა)
 ```
 

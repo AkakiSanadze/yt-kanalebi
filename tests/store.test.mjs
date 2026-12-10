@@ -98,6 +98,12 @@ test('importState drops junk and normalizes videos', () => {
   assert.equal(s.settings.onlyNew, true);
 });
 
+test('published timestamps normalize to ISO Z', () => {
+  const s = fresh();
+  S.addVideos(s, 'UC1', [{ id: 'a', published: '2026-12-01T12:00:00+00:00' }]);
+  assert.equal(s.videos.UC1[0].published, '2026-12-01T12:00:00.000Z');
+});
+
 test('save reports failure instead of throwing', () => {
   const real = localStorage.setItem;
   localStorage.setItem = () => { throw new Error('quota'); };

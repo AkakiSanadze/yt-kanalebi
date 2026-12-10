@@ -1,8 +1,6 @@
 const KEY = 'ytk.v1';
 const CAP = 60;
 
-const THUMB = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
-
 const blankSettings = () => ({ onlyNew: false, channel: 'all', q: '', lastRefreshAt: null });
 
 const blank = () => ({ v: 1, channels: [], videos: {}, settings: blankSettings() });
@@ -12,22 +10,30 @@ function normalizeChannel(raw) {
   return {
     id: raw.id,
     title: String(raw.title || raw.id).trim() || raw.id,
-    url: typeof raw.url === 'string' && raw.url ? raw.url : `https://www.youtube.com/channel/${raw.id}`,
+    url: typeof raw.url === 'string' && raw.url.startsWith('https://') ? raw.url : `https://www.youtube.com/channel/${raw.id}`,
     addedAt: typeof raw.addedAt === 'string' ? raw.addedAt : new Date().toISOString(),
     lastSeenAt: typeof raw.lastSeenAt === 'string' ? raw.lastSeenAt : null
   };
 }
 
+export const THUMB = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+
+// Canonical ISO-Z so isNew/markSeen/sort string comparisons stay consistent
+// even when imported data uses a different UTC offset notation.
 function normalizeVideo(raw) {
   if (!raw || typeof raw.id !== 'string' || !raw.id) return null;
+  const rawPublished = typeof raw.published === 'string' ? raw.published : '';
+  const parsed = rawPublished ? new Date(rawPublished) : null;
   return {
     id: raw.id,
     title: String(raw.title || raw.id),
-    published: typeof raw.published === 'string' ? raw.published : '',
+    published: parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : rawPublished,
     views: Number(raw.views) || 0,
     thumb: typeof raw.thumb === 'string' && raw.thumb ? raw.thumb : THUMB(raw.id)
   };
 }
+
+const newestFirst = (a, b) => (a.published < b.published ? 1 : a.published > b.published ? -1 : 0);
 
 function normalizeVideos(raw) {
   const out = {};
@@ -38,16 +44,22 @@ function normalizeVideos(raw) {
     out[channelId] = list
       .map(normalizeVideo)
       .filter((v) => v && !seen.has(v.id) && seen.add(v.id))
-      .sort((a, b) => b.published.localeCompare(a.published))
+      .sort(newestFirst)
       .slice(0, CAP);
   }
   return out;
 }
 
 function normalizeSettings(raw, channels) {
-  const settings = { ...blankSettings(), ...(raw && typeof raw === 'object' ? raw : {}) };
-  settings.onlyNew = !!settings.onlyNew;
-  settings.q = typeof settings.q === 'string' ? settings.q : '';
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const lastRefreshAt = typeof r.lastRefreshAt === 'string' && !Number.isNaN(new Date(r.lastRefreshAt).getTime())
+    ? r.lastRefreshAt : null;
+  const settings = {
+    onlyNew: !!r.onlyNew,
+    channel: r.channel,
+    q: typeof r.q === 'string' ? r.q : '',
+    lastRefreshAt
+  };
   if (settings.channel !== 'all' && !channels.some((c) => c.id === settings.channel)) settings.channel = 'all';
   return settings;
 }
@@ -116,7 +128,7 @@ export function addVideos(state, id, items) {
     if (clean) map.set(clean.id, clean);
   }
   state.videos[id] = [...map.values()]
-    .sort((a, b) => b.published.localeCompare(a.published))
+    .sort(newestFirst)
     .slice(0, CAP);
 }
 

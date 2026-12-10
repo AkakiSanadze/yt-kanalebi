@@ -5,7 +5,7 @@ const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Geck
 const timeout = () => AbortSignal.timeout(9000);
 
 module.exports = async function (req, res) {
-  const send = (code, obj, cache = 'public, s-maxage=600, stale-while-revalidate=1800') => {
+  const send = (code, obj, cache = 'public, max-age=60, s-maxage=600, stale-while-revalidate=1800') => {
     res.writeHead(code, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': cache,

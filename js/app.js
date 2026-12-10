@@ -2,7 +2,6 @@ import * as S from './store.js';
 
 const $ = (sel) => document.querySelector(sel);
 const TTL = 10 * 60 * 1000;
-const THUMB = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
 
 let state = S.load();
 let busy = false;
@@ -34,7 +33,7 @@ function setStatus(msg, kind) {
 }
 
 function relTime(iso) {
-  const diff = (Date.now() - new Date(iso).getTime()) / 1000;
+  const diff = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
   if (!Number.isFinite(diff)) return '';
   if (diff < 3600) return `${Math.max(1, Math.round(diff / 60))} წთ`;
   if (diff < 86400) return `${Math.round(diff / 3600)} სთ`;
@@ -43,7 +42,7 @@ function relTime(iso) {
 }
 
 async function api(input) {
-  const res = await fetch(`/api/feed?url=${encodeURIComponent(input)}`, { signal: AbortSignal.timeout(15000) });
+  const res = await fetch(`/api/feed?url=${encodeURIComponent(input)}`, { signal: AbortSignal.timeout(20000) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'REQUEST_FAILED');
   return data;
@@ -105,7 +104,7 @@ function visibleRows() {
       rows.push({ channel, video });
     }
   }
-  return rows.sort((a, b) => String(b.video.published).localeCompare(String(a.video.published)));
+  return rows.sort((a, b) => (a.video.published < b.video.published ? 1 : a.video.published > b.video.published ? -1 : 0));
 }
 
 function renderVideos() {
@@ -125,12 +124,12 @@ function renderVideos() {
     shot.rel = 'noopener noreferrer';
     shot.append(el('span', 'num', String(index + 1).padStart(2, '0')));
     const img = new Image();
-    img.src = video.thumb || THUMB(video.id);
+    img.src = video.thumb || S.THUMB(video.id);
     img.alt = '';
     img.loading = 'lazy';
     img.width = 320;
     img.height = 180;
-    img.addEventListener('error', () => { img.src = THUMB(video.id); }, { once: true });
+    img.addEventListener('error', () => { img.src = S.THUMB(video.id); }, { once: true });
     shot.append(img);
 
     const body = el('div', 'card-body');
@@ -182,7 +181,10 @@ function render() {
   $('#search').value = state.settings.q;
 }
 
+let adding = false;
 async function addChannel(raw) {
+  if (adding) return;
+  adding = true;
   const input = $('#add-input');
   setStatus('არხი მოწმდება…');
   try {
@@ -210,6 +212,8 @@ async function addChannel(raw) {
       UPSTREAM_TIMEOUT: 'YouTube-მა დააგვიანა — სცადე ხელახლა.'
     };
     setStatus(map[reason] || `დამატება ვერ მოხდა (${reason}).`);
+  } finally {
+    adding = false;
   }
 }
 
@@ -274,9 +278,11 @@ function setOnlyNew(value) {
 $('#only-new').addEventListener('change', (event) => setOnlyNew(event.target.checked));
 $('#only-new-top').addEventListener('click', () => setOnlyNew(!state.settings.onlyNew));
 
+let qPersist;
 $('#search').addEventListener('input', (event) => {
   state.settings.q = event.target.value;
-  persist();
+  clearTimeout(qPersist);
+  qPersist = setTimeout(persist, 500);
   renderVideos();
 });
 
