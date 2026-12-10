@@ -4,3 +4,4 @@ concepts/
 .DS_Store
 .env
 .vercel
+.env*

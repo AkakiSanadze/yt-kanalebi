@@ -53,6 +53,7 @@ button,input{font:inherit}
   color:var(--text);padding:11px 12px;font-size:.9rem;
 }
 .add input::placeholder,.filters input::placeholder{color:var(--text-muted);opacity:.9}
+.add input:focus-visible{outline-offset:-4px}
 .add .btn{border:3px solid var(--border);background:var(--band-bg);color:var(--band-text);padding:0 18px;font-size:.85rem;font-weight:800;transition:background .15s,color .15s}
 .add .btn:hover{background:var(--surface);color:var(--text)}
 
@@ -95,7 +96,7 @@ button,input{font:inherit}
 }
 .card-body{padding:var(--s3);display:flex;flex-direction:column;gap:var(--s2);flex:1}
 .ch{font-size:.68rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--text-muted)}
-h2{margin:0;font-size:1rem;line-height:1.25;letter-spacing:-.01em;font-weight:800}
+h2{margin:0;font-size:1rem;line-height:1.25;letter-spacing:-.01em;font-weight:800;min-height:2.5em;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 h2 a{text-decoration:none}
 h2 a:hover{background:var(--primary);color:var(--on-primary);box-shadow:0 0 0 2px var(--primary)}
 .meta{margin:auto 0 0;font-size:.72rem;font-weight:700;color:var(--text-muted);display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap}
