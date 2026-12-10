@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+ <title>Test &amp; Channel</title>
+ <entry>
+  <yt:videoId>aaabbbcccdd</yt:videoId>
+  <title>Cats &amp; dogs</title>
+  <published>2026-12-09T10:00:00+00:00</published>
+  <media:group>
+   <media:thumbnail url="https://i.ytimg.com/vi/aaabbbcccdd/hqdefault.jpg" width="480" height="360"/>
+   <media:statistics views="1234"/>
+  </media:group>
+ </entry>
+ <entry>
+  <yt:videoId>eeefffggghh</yt:videoId>
+  <title>Second</title>
+  <published>2026-12-10T09:30:00+00:00</published>
+  <media:group><media:statistics views="7"/></media:group>
+ </entry>
+</feed>
