@@ -101,8 +101,9 @@ h2{margin:0;font-size:1rem;line-height:1.25;letter-spacing:-.01em;font-weight:80
 h2 a{text-decoration:none}
 h2 a:hover{background:var(--primary);color:var(--on-primary);box-shadow:0 0 0 2px var(--primary)}
 .meta{margin:auto 0 0;font-size:.72rem;font-weight:700;color:var(--text-muted);display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap}
-.mark{margin-left:auto;background:none;border:2px solid var(--border);color:var(--text);padding:2px 8px;font-size:.7rem;font-weight:800;cursor:pointer}
-.mark:hover{background:var(--text);color:var(--bg)}
+.mark,.copy{background:none;border:2px solid var(--border);color:var(--text);padding:2px 8px;font-size:.7rem;font-weight:800;cursor:pointer}
+.mark{margin-left:auto}
+.mark:hover,.copy:hover{background:var(--text);color:var(--bg)}
 .mark[data-seen="1"]{background:var(--text);color:var(--bg)}
 
 .status{border:3px solid var(--border);padding:var(--s4);margin:var(--s4) 0 0;font-weight:700;font-size:.85rem}

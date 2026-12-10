@@ -1,4 +1,4 @@
-const CACHE = 'ytk-v4';
+const CACHE = 'ytk-v5';
 const SHELL = [
   './',
   'index.html',
@@ -29,32 +29,10 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.pathname.startsWith('/api/')) return;
-  const isThumb = url.hostname.endsWith('ytimg.com');
-  if (!isThumb && url.origin !== location.origin) return;
-
-  // Thumbnails are immutable per video id — serve from cache first.
-  if (isThumb) {
-    const report = (msg) => self.clients.matchAll().then((cls) => cls.forEach((c) => c.postMessage({ dbg: msg })));
-    event.respondWith(
-      (async () => {
-        try {
-          const hit = await caches.match(event.request);
-          if (hit) return hit;
-          const response = await fetch(event.request);
-          if (response.ok || response.type === 'opaque') {
-            const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put(event.request, copy)).catch((e) => report('put: ' + e));
-          }
-          return response;
-        } catch (e) {
-          report('thumb-fetch: ' + (e && e.message) + ' ' + new URL(event.request.url).hostname);
-          throw e;
-        }
-      })()
-    );
-    return;
-  }
+  // Only handle same-origin GETs. Third-party assets (ytimg thumbnails etc.)
+  // are loaded by the browser directly — routing them through the SW breaks
+  // image loading on some platforms (SW-internal cross-origin fetch fails).
+  if (event.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
 
   event.respondWith(
     fetch(event.request)

@@ -154,6 +154,18 @@ function renderVideos() {
       render();
     });
     meta.append(mark);
+    const copy = el('button', 'copy', '🔗 ლინკი');
+    copy.type = 'button';
+    copy.title = 'YouTube-ლინკის კოპირება';
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(watch);
+        toast('ლინკი დაკოპირებულია');
+      } catch (_) {
+        toast('კოპირება ვერ მოხდა — გახსენი ვიდეო და დააკოპირე იქიდან');
+      }
+    });
+    meta.append(copy);
 
     body.append(meta);
     card.append(shot, body);
@@ -365,9 +377,6 @@ document.addEventListener('keydown', (event) => {
 
 if ('serviceWorker' in navigator) {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-  navigator.serviceWorker.addEventListener('message', (e) => {
-    if (e.data && e.data.dbg) (window.__swDbg = window.__swDbg || []).push(e.data.dbg);
-  });
 }
 
 render();
