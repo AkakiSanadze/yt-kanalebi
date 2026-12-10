@@ -1,0 +1,334 @@
+import * as S from './store.js';
+
+const $ = (sel) => document.querySelector(sel);
+const TTL = 10 * 60 * 1000;
+const THUMB = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+
+let state = S.load();
+let busy = false;
+let seq = 0;
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function toast(msg) {
+  const box = $('#toast');
+  box.textContent = msg;
+  box.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { box.hidden = true; }, 2800);
+}
+
+function setStatus(msg, kind) {
+  const box = $('#status');
+  box.textContent = msg || '';
+  box.hidden = !msg;
+  box.classList.toggle('empty', kind === 'empty');
+}
+
+function relTime(iso) {
+  const diff = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (!Number.isFinite(diff)) return '';
+  if (diff < 3600) return `${Math.max(1, Math.round(diff / 60))} წთ`;
+  if (diff < 86400) return `${Math.round(diff / 3600)} სთ`;
+  if (diff < 2592000) return `${Math.round(diff / 86400)} დღე`;
+  return new Date(iso).toLocaleDateString('ka-GE');
+}
+
+async function api(input) {
+  const res = await fetch(`/api/feed?url=${encodeURIComponent(input)}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'REQUEST_FAILED');
+  return data;
+}
+
+function renderChannels() {
+  const nav = $('#channels');
+  nav.textContent = '';
+  const all = el('button', 'chip', 'ყველა');
+  all.type = 'button';
+  all.setAttribute('aria-pressed', String(state.settings.channel === 'all'));
+  all.addEventListener('click', () => {
+    state.settings.channel = 'all';
+    S.save(state);
+    render();
+  });
+  nav.append(all);
+
+  for (const channel of state.channels) {
+    const chip = el('button', 'chip');
+    chip.type = 'button';
+    chip.setAttribute('aria-pressed', String(state.settings.channel === channel.id));
+    chip.append(document.createTextNode(channel.title));
+    const unread = (state.videos[channel.id] || []).filter((v) => S.isNew(channel, v)).length;
+    if (unread) chip.append(el('span', 'n', String(unread)));
+    chip.addEventListener('click', () => {
+      state.settings.channel = state.settings.channel === channel.id ? 'all' : channel.id;
+      S.save(state);
+      render();
+    });
+    const remove = el('span', 'x', '✕');
+    remove.title = `არხის წაშლა: ${channel.title}`;
+    remove.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (!confirm(`წავშალო „${channel.title}“?`)) return;
+      S.removeChannel(state, channel.id);
+      S.save(state);
+      render();
+      toast('არხი წაშლილია');
+    });
+    chip.append(remove);
+    nav.append(chip);
+  }
+
+  $('#chan-count').textContent = state.channels.length;
+  if (!state.channels.length) nav.append(el('p', 'muted', 'ჯერ არხი დაამატე — ზემოთ ჩასვი @handle ან ლინკი.'));
+}
+
+function visibleRows() {
+  const query = state.settings.q.trim().toLowerCase();
+  const ids = state.settings.channel === 'all' ? state.channels.map((c) => c.id) : [state.settings.channel];
+  const rows = [];
+  for (const id of ids) {
+    const channel = state.channels.find((c) => c.id === id);
+    if (!channel) continue;
+    for (const video of state.videos[id] || []) {
+      if (state.settings.onlyNew && !S.isNew(channel, video)) continue;
+      if (query && !video.title.toLowerCase().includes(query)) continue;
+      rows.push({ channel, video });
+    }
+  }
+  return rows.sort((a, b) => String(b.video.published).localeCompare(String(a.video.published)));
+}
+
+function renderVideos() {
+  const list = $('#videos');
+  list.textContent = '';
+  const rows = visibleRows();
+  $('#count').textContent = `${rows.length} ვიდეო`;
+
+  rows.forEach(({ channel, video }, index) => {
+    const isNew = S.isNew(channel, video);
+    const card = el('li', `card${isNew ? ' is-new' : ''}`);
+    const watch = `https://www.youtube.com/watch?v=${video.id}`;
+
+    const shot = el('a', 'shot');
+    shot.href = watch;
+    shot.target = '_blank';
+    shot.rel = 'noopener noreferrer';
+    shot.append(el('span', 'num', String(index + 1).padStart(2, '0')));
+    const img = new Image();
+    img.src = video.thumb || THUMB(video.id);
+    img.alt = '';
+    img.loading = 'lazy';
+    img.width = 320;
+    img.height = 180;
+    img.addEventListener('error', () => { img.src = THUMB(video.id); }, { once: true });
+    shot.append(img);
+
+    const body = el('div', 'card-body');
+    body.append(el('p', 'ch', channel.title));
+    const heading = el('h2');
+    const link = el('a', null, video.title);
+    link.href = watch;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    heading.append(link);
+    body.append(heading);
+
+    const meta = el('p', 'meta');
+    meta.append(el('span', null, relTime(video.published)));
+    meta.append(el('span', null, `${video.views.toLocaleString('ka-GE')} ნახვა`));
+    const mark = el('button', 'mark', isNew ? 'ნანახად' : '✓ ნანახი');
+    mark.type = 'button';
+    mark.dataset.seen = isNew ? '0' : '1';
+    mark.addEventListener('click', () => {
+      S.markSeen(state, channel.id, video.published);
+      S.save(state);
+      render();
+    });
+    meta.append(mark);
+
+    body.append(meta);
+    card.append(shot, body);
+    list.append(card);
+  });
+
+  if (!rows.length) {
+    if (!state.channels.length) setStatus('ჯერ არხი დაამატე — ზემოთ ჩასვი არხის ლინკი ან @handle.', 'empty');
+    else setStatus(state.settings.onlyNew ? 'ახალი ვიდეო ჯერ არ არის. გამორთე „მხოლოდ ახალი“ ძველის სანახავად.' : 'ამ ფილტრით ვიდეო არ მოიძებნა.', 'empty');
+  } else {
+    setStatus(busy ? 'იტვირთება…' : '');
+  }
+}
+
+function render() {
+  renderChannels();
+  renderVideos();
+  const count = S.unread(state);
+  const badge = $('#unread');
+  badge.hidden = !count;
+  badge.textContent = String(count);
+  document.title = `${count ? `(${count}) ` : ''}ჩემი არხები`;
+  $('#only-new').checked = state.settings.onlyNew;
+  $('#only-new-top').setAttribute('aria-pressed', String(state.settings.onlyNew));
+  $('#search').value = state.settings.q;
+}
+
+async function addChannel(raw) {
+  const input = $('#add-input');
+  setStatus('არხი მოწმდება…');
+  try {
+    const data = await api(raw);
+    if (!S.addChannel(state, data.channel)) {
+      setStatus('');
+      toast(state.channels.length >= S.MAX_CHANNELS ? `მაქსიმუმ ${S.MAX_CHANNELS} არხი` : 'ეს არხი უკვე დამატებულია');
+      return;
+    }
+    S.addVideos(state, data.channel.id, data.items);
+    S.save(state);
+    input.value = '';
+    setStatus('');
+    render();
+    toast(`დამატებულია: ${data.channel.title || data.channel.id}`);
+  } catch (error) {
+    const map = {
+      CHANNEL_NOT_FOUND: 'არხი ვერ მოიძებნა — შეამოწმე ლინკი.',
+      BAD_HOST: 'მხოლოდ youtube.com ლინკები.',
+      BAD_PATH: 'ეს ლინკი არხს არ ჰგავს. გამოიყენე @handle ან /channel/UC… ლინკი.',
+      BAD_URL: 'ლინკი არასწორია.',
+      EMPTY: 'ჩასვი არხის ლინკი.'
+    };
+    setStatus(map[error.message] || `დამატება ვერ მოხდა (${error.message}).`);
+  }
+}
+
+async function refresh(force) {
+  if (busy || !state.channels.length) return;
+  if (!force && state.settings.lastRefreshAt && Date.now() - new Date(state.settings.lastRefreshAt).getTime() < TTL) {
+    setStatus('განახლდა ცოტა ხნის წინ.');
+    setTimeout(() => setStatus(''), 2500);
+    return;
+  }
+  busy = true;
+  setStatus('იტვირთება…');
+  const failures = [];
+  for (const channel of [...state.channels]) {
+    try {
+      const data = await api(channel.url);
+      S.renameChannel(state, channel.id, data.channel.title);
+      S.addVideos(state, channel.id, data.items);
+    } catch (error) {
+      failures.push(channel.title);
+    }
+  }
+  state.settings.lastRefreshAt = new Date().toISOString();
+  S.save(state);
+  busy = false;
+  render();
+  if (failures.length) toast(`ვერ ჩაიტვირთა: ${failures.slice(0, 3).join(', ')}${failures.length > 3 ? '…' : ''}`);
+  else if (state.channels.length) toast('განახლებულია');
+}
+
+$('#add-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const value = $('#add-input').value.trim();
+  if (value) addChannel(value);
+});
+
+$('#refresh').addEventListener('click', () => refresh(true));
+
+$('#mark-all').addEventListener('click', () => {
+  const now = new Date().toISOString();
+  for (const channel of state.channels) S.markSeen(state, channel.id, now);
+  S.save(state);
+  render();
+  toast('ყველა ნანახად აღნიშნულია');
+});
+
+function setOnlyNew(value) {
+  state.settings.onlyNew = value;
+  S.save(state);
+  render();
+}
+
+$('#only-new').addEventListener('change', (event) => setOnlyNew(event.target.checked));
+$('#only-new-top').addEventListener('click', () => setOnlyNew(!state.settings.onlyNew));
+
+$('#search').addEventListener('input', (event) => {
+  state.settings.q = event.target.value;
+  S.save(state);
+  renderVideos();
+});
+
+$('#settings-toggle').addEventListener('click', () => {
+  const panel = $('#settings');
+  panel.hidden = !panel.hidden;
+  $('#settings-toggle').setAttribute('aria-expanded', String(!panel.hidden));
+});
+
+$('#export').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const link = el('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `yt-kanalebi-${new Date().toISOString().slice(0, 10)}.json`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+  toast('ექსპორტი ჩამოტვირთულია');
+});
+
+$('#import').addEventListener('change', async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!Array.isArray(data.channels)) throw new Error('SHAPE');
+    state = {
+      v: 1,
+      channels: data.channels.filter((c) => c && typeof c.id === 'string'),
+      videos: data.videos && typeof data.videos === 'object' ? data.videos : {},
+      settings: { ...state.settings, channel: 'all', onlyNew: false, q: '' }
+    };
+    S.save(state);
+    render();
+    toast('იმპორტი დასრულდა');
+    await refresh(true);
+  } catch (_) {
+    toast('ფაილი არასწორია — საჭიროა ექსპორტირებული JSON');
+  } finally {
+    event.target.value = '';
+  }
+});
+
+$('#reset').addEventListener('click', () => {
+  if (!confirm('ყველა არხი და ისტორია წაიშლება. დარწმუნებული ხარ?')) return;
+  try { localStorage.removeItem('ytk.v1'); } catch (_) {}
+  state = S.load();
+  render();
+  toast('გასუფთავებულია');
+});
+
+document.addEventListener('keydown', (event) => {
+  const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+  if (event.key === 'Escape') {
+    $('#settings').hidden = true;
+    $('#settings-toggle').setAttribute('aria-expanded', 'false');
+    if (typing) document.activeElement.blur();
+  }
+  if (typing) return;
+  if (event.key === '/') { event.preventDefault(); $('#search').focus(); }
+  if (event.key.toLowerCase() === 'r') refresh(true);
+  if (event.key.toLowerCase() === 'm' && confirm('ყველა ნანახად აღვნიშო?')) $('#mark-all').click();
+});
+
+if ('serviceWorker' in navigator) {
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+
+render();
+seq += 1;
+refresh(false);

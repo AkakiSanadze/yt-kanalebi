@@ -1,0 +1,16 @@
+{
+  "name": "ჩემი არხები",
+  "short_name": "არხები",
+  "description": "პირადი YouTube დაფა — მხოლოდ შენ მიერ არჩეული არხების ახალი ვიდეოები.",
+  "lang": "ka",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fbf7ee",
+  "theme_color": "#141312",
+  "icons": [
+    { "src": "favicon/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "favicon/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "favicon/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

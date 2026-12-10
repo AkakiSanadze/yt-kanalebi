@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ka" data-theme="light" data-theme-mode="system">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ჩემი არხები</title>
+<meta name="description" content="პირადი YouTube დაფა — მხოლოდ შენ მიერ არჩეული არხების ახალი ვიდეოები, ერთ სივრცეში.">
+<meta name="theme-color" content="#fbf7ee">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="favicon/favicon-32x32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="favicon/apple-touch-icon.png">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/style.css">
+<script src="js/theme.js" defer></script>
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#feed">შიგთავსზე გადასვლა</a>
+
+<header class="band">
+  <div class="band-in">
+    <div class="top">
+      <div>
+        <p class="tag">პირადი დაფა · <span id="chan-count">0</span> არხი</p>
+        <h1>მხოლოდ<br><em>ჩემი</em> არხები <span id="unread" class="badge" hidden></span></h1>
+        <p class="sub">YouTube-ის ხმაური გვერდზე. აქ მხოლოდ ის არხებია, რომლებსაც დღეს თვალს ვადევნებ.</p>
+      </div>
+      <div class="tools">
+        <button id="refresh" class="btn solid" type="button">↻ განახლება</button>
+        <button id="only-new-top" class="btn ghost" type="button" aria-pressed="false">მხოლოდ ახალი</button>
+        <div class="iconrow">
+          <button id="theme-toggle" class="btn ghost icon" type="button" aria-label="თემა">🖥️</button>
+          <button id="settings-toggle" class="btn ghost icon" type="button" aria-label="პარამეტრები" aria-expanded="false">⚙️</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<form id="add-form" class="add">
+  <div class="add-in">
+    <label class="sr" for="add-input">არხის ლინკი ან @handle</label>
+    <input id="add-input" name="url" autocomplete="off" spellcheck="false" placeholder="არხი, @handle ან ლინკი" required>
+    <button class="btn" type="submit">დამატება →</button>
+  </div>
+</form>
+
+<div class="wrap">
+  <nav id="channels" class="chips" aria-label="არხები"></nav>
+
+  <main id="feed">
+    <div class="filters">
+      <label><input type="checkbox" id="only-new"> მხოლოდ ახალი</label>
+      <label class="sr" for="search">ძებნა</label>
+      <input id="search" type="search" placeholder="ძებნა სათაურით">
+      <button id="mark-all" class="btn tiny" type="button">ყველა ნანახად</button>
+      <span class="big" id="count">0</span>
+    </div>
+    <p id="status" class="status" role="status" aria-live="polite" hidden></p>
+    <ul id="videos" class="grid"></ul>
+  </main>
+</div>
+
+<aside id="settings" class="panel" hidden aria-label="პარამეტრები">
+  <h2>პარამეტრები</h2>
+  <button id="export" class="btn tiny" type="button">მონაცემების ექსპორტი</button>
+  <label class="btn tiny">იმპორტი<input id="import" type="file" accept="application/json" hidden></label>
+  <button id="reset" class="btn tiny danger" type="button">ყველაფრის წაშლა</button>
+  <p class="muted">მონაცემები მხოლოდ ამ ბრაუზერში ინახება — სხვა მოწყობილობაზე გადასატანად გამოიყენე ექსპორტი.</p>
+</aside>
+
+<div id="toast" class="toast" role="status" hidden></div>
+<footer class="foot">პირადი დაფა · მხოლოდ შენი არხები · მონაცემები ლოკალურია</footer>
+</body>
+</html>

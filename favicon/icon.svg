@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="ჩემი არხები">
+  <rect width="64" height="64" fill="#141312"/>
+  <rect x="6" y="6" width="52" height="52" fill="none" stroke="#fbf7ee" stroke-width="3"/>
+  <rect x="6" y="6" width="52" height="14" fill="#ffb020"/>
+  <circle cx="13" cy="13" r="2.6" fill="#141312"/>
+  <circle cx="21" cy="13" r="2.6" fill="#141312"/>
+  <path d="M26 29 L26 49 L45 39 Z" fill="#ffb020"/>
+</svg>
