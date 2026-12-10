@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { normalizeChannelInput, extractChannelId, parseFeedXml, buildItems } = require('../lib/ytcore.js');
+const { normalizeChannelInput, encodeChannelPath, extractChannelId, parseFeedXml, buildItems } = require('../lib/ytcore.js');
 
 const ID = 'UC_x5XG1OV2P6uZZ5FSM9Ttw';
 const XML = fs.readFileSync(path.join(__dirname, 'fixtures', 'feed.xml'), 'utf8');
@@ -16,6 +16,17 @@ test('c/ and user/ paths', () => {
   assert.strictEqual(normalizeChannelInput('youtube.com/user/OldUser').path, '/user/OldUser');
 });
 test('query string ignored', () => { assert.strictEqual(normalizeChannelInput(`https://www.youtube.com/channel/${ID}?view=0`).id, ID); });
+test('georgian handle accepted', () => {
+  assert.strictEqual(normalizeChannelInput('@Brainkey-ტვინისგასაღები').path, '/@Brainkey-ტვინისგასაღები');
+});
+test('percent-encoded georgian handle decoded', () => {
+  const enc = 'https://www.youtube.com/@Brainkey-%E1%83%A2%E1%83%95%E1%83%98%E1%83%9C%E1%83%98%E1%83%A1%E1%83%92%E1%83%90%E1%83%A1%E1%83%90%E1%83%A6%E1%83%94%E1%83%91%E1%83%98';
+  assert.strictEqual(normalizeChannelInput(enc).path, '/@Brainkey-ტვინისგასაღები');
+});
+test('fetch path is percent-encoded', () => {
+  assert.strictEqual(encodeChannelPath('/@Brainkey-ტვინისგასაღები'),
+    '/@Brainkey-%E1%83%A2%E1%83%95%E1%83%98%E1%83%9C%E1%83%98%E1%83%A1%E1%83%92%E1%83%90%E1%83%A1%E1%83%90%E1%83%A6%E1%83%94%E1%83%91%E1%83%98');
+});
 test('foreign host rejected', () => { assert.throws(() => normalizeChannelInput('https://vimeo.com/x'), /BAD_HOST/); });
 test('garbage rejected', () => { assert.throws(() => normalizeChannelInput('@'), /BAD_/); });
 test('empty rejected', () => { assert.throws(() => normalizeChannelInput('   '), /EMPTY/); });

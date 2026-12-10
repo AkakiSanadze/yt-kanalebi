@@ -5,6 +5,8 @@ const handler = require('../api/feed.js');
 const cases = [
   ['@GoogleDevelopers', 200],
   ['https://www.youtube.com/channel/UC_x5XG1OV2P6uZZ5FSM9Ttw', 200],
+  ['@Brainkey-ტვინისგასაღები', 200],
+  ['https://www.youtube.com/@Brainkey-%E1%83%A2%E1%83%95%E1%83%98%E1%83%9C%E1%83%98%E1%83%A1%E1%83%92%E1%83%90%E1%83%A1%E1%83%90%E1%83%A6%E1%83%94%E1%83%91%E1%83%98', 200],
   ['https://vimeo.com/x', 400],
   ['@definitely-not-a-channel-zz9', 404]
 ];

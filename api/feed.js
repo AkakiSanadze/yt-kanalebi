@@ -1,6 +1,6 @@
 'use strict';
 
-const { normalizeChannelInput, extractChannelId, parseFeedXml, buildItems } = require('../lib/ytcore.js');
+const { normalizeChannelInput, encodeChannelPath, extractChannelId, parseFeedXml, buildItems } = require('../lib/ytcore.js');
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
 const timeout = () => AbortSignal.timeout(9000);
 
@@ -25,7 +25,7 @@ module.exports = async function (req, res) {
     let url = channel.url;
 
     if (!id) {
-      const page = await fetch('https://www.youtube.com' + channel.path, {
+      const page = await fetch('https://www.youtube.com' + encodeChannelPath(channel.path), {
         headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9' },
         signal: timeout()
       });
