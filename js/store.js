@@ -39,7 +39,7 @@ export function addChannel(state, channel) {
   if (state.channels.length >= MAX_CHANNELS) return false;
   state.channels.push({
     id: channel.id,
-    title: channel.title || channel.id,
+    title: String(channel.title || channel.id).trim(),
     url: channel.url || `https://www.youtube.com/channel/${channel.id}`,
     addedAt: new Date().toISOString(),
     lastSeenAt: null
@@ -49,7 +49,8 @@ export function addChannel(state, channel) {
 
 export function renameChannel(state, id, title) {
   const c = state.channels.find((x) => x.id === id);
-  if (c && title && title !== c.title) c.title = title;
+  const clean = String(title || '').trim();
+  if (c && clean && clean !== c.title) c.title = clean;
 }
 
 export function removeChannel(state, id) {

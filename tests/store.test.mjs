@@ -35,6 +35,14 @@ test('addVideos sorts newest first and caps at 60', () => {
   assert.equal(s.videos.UC1[0].id, 'v27');
 });
 
+test('channel titles are trimmed', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1', title: '  ტვინის გასაღები   ' });
+  assert.equal(s.channels[0].title, 'ტვინის გასაღები');
+  S.renameChannel(s, 'UC1', '  სხვა  ');
+  assert.equal(s.channels[0].title, 'სხვა');
+});
+
 test('markSeen only moves forward', () => {
   const s = fresh();
   S.addChannel(s, { id: 'UC1' });
