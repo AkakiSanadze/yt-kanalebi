@@ -271,10 +271,24 @@ $('#search').addEventListener('input', (event) => {
   renderVideos();
 });
 
+function closePanel() {
+  $('#settings').hidden = true;
+  $('#settings-toggle').setAttribute('aria-expanded', 'false');
+}
+
 $('#settings-toggle').addEventListener('click', () => {
   const panel = $('#settings');
   panel.hidden = !panel.hidden;
   $('#settings-toggle').setAttribute('aria-expanded', String(!panel.hidden));
+});
+
+$('#settings-close').addEventListener('click', closePanel);
+
+document.addEventListener('click', (event) => {
+  const panel = $('#settings');
+  if (panel.hidden) return;
+  if (panel.contains(event.target) || $('#settings-toggle').contains(event.target)) return;
+  closePanel();
 });
 
 $('#export').addEventListener('click', () => {
@@ -321,8 +335,7 @@ $('#reset').addEventListener('click', () => {
 document.addEventListener('keydown', (event) => {
   const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
   if (event.key === 'Escape') {
-    $('#settings').hidden = true;
-    $('#settings-toggle').setAttribute('aria-expanded', 'false');
+    closePanel();
     if (typing) document.activeElement.blur();
   }
   if (typing) return;

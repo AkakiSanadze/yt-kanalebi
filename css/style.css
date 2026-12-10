@@ -110,12 +110,14 @@ h2 a:hover{background:var(--primary);color:var(--on-primary);box-shadow:0 0 0 2p
 .status.empty{border-style:dashed;text-align:center;color:var(--text-muted);display:grid;gap:var(--s2)}
 
 .panel{
-  position:fixed;right:var(--s3);top:calc(var(--s4) + env(safe-area-inset-top,0px));
+  position:fixed;right:var(--s3);top:72px;
   background:var(--surface);border:3px solid var(--border);box-shadow:var(--shadow);
   padding:var(--s4);display:flex;flex-direction:column;gap:var(--s2);width:min(300px,calc(100vw - 24px));z-index:9;
 }
 .panel[hidden]{display:none}
-.panel h2{font-size:.95rem}
+.panel h2{font-size:.95rem;margin:0}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s2)}
+.panel-head .btn{min-height:34px}
 .panel .btn{text-align:center}
 .panel label.btn{display:block}
 .muted{color:var(--text-muted);font-size:.78rem;margin:0}
@@ -129,6 +131,8 @@ h2 a:hover{background:var(--primary);color:var(--on-primary);box-shadow:0 0 0 2p
 .foot{background:var(--text);color:var(--bg);font-size:.72rem;padding:var(--s4);text-align:center;padding-bottom:calc(var(--s4) + env(safe-area-inset-bottom,0px))}
 
 @media(max-width:700px){
+  .panel{top:auto;bottom:calc(var(--s3) + env(safe-area-inset-bottom,0px));left:var(--s3);right:var(--s3);width:auto}
+  .panel-head{position:sticky;top:0}
   .chips{gap:6px;padding-bottom:var(--s3)}
   .chip{padding:3px 8px;font-size:.73rem;box-shadow:1px 1px 0 var(--border)}
   .chip .n{padding:0 5px;font-size:.64rem}
