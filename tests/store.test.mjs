@@ -18,10 +18,10 @@ test('duplicate channel is not added', () => {
   assert.equal(s.channels.length, 1);
 });
 
-test('channel cap is 25', () => {
+test('no channel cap', () => {
   const s = fresh();
-  for (let i = 0; i < 30; i++) S.addChannel(s, { id: 'UC' + i });
-  assert.equal(s.channels.length, 25);
+  for (let i = 0; i < 40; i++) S.addChannel(s, { id: 'UC' + i });
+  assert.equal(s.channels.length, 40);
 });
 
 test('addVideos sorts newest first and caps at 60', () => {

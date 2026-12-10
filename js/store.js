@@ -1,6 +1,6 @@
 const KEY = 'ytk.v1';
 const CAP = 60;
-export const MAX_CHANNELS = 25;
+export const MAX_CHANNELS = Infinity;
 
 const blank = () => ({
   v: 1,
@@ -36,7 +36,6 @@ export function save(state) {
 export function addChannel(state, channel) {
   if (!channel || !channel.id) return false;
   if (state.channels.some((c) => c.id === channel.id)) return false;
-  if (state.channels.length >= MAX_CHANNELS) return false;
   state.channels.push({
     id: channel.id,
     title: String(channel.title || channel.id).trim(),

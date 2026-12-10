@@ -63,7 +63,8 @@ function renderChannels() {
     const chip = el('button', 'chip');
     chip.type = 'button';
     chip.setAttribute('aria-pressed', String(state.settings.channel === channel.id));
-    chip.append(document.createTextNode(channel.title));
+    chip.title = channel.title;
+    chip.append(el('span', 'chip-label', channel.title));
     const unread = (state.videos[channel.id] || []).filter((v) => S.isNew(channel, v)).length;
     if (unread) chip.append(el('span', 'n', String(unread)));
     chip.addEventListener('click', () => {
@@ -186,7 +187,7 @@ async function addChannel(raw) {
     const data = await api(raw);
     if (!S.addChannel(state, data.channel)) {
       setStatus('');
-      toast(state.channels.length >= S.MAX_CHANNELS ? `მაქსიმუმ ${S.MAX_CHANNELS} არხი` : 'ეს არხი უკვე დამატებულია');
+      toast('ეს არხი უკვე დამატებულია');
       return;
     }
     S.addVideos(state, data.channel.id, data.items);
@@ -217,15 +218,20 @@ async function refresh(force) {
   busy = true;
   setStatus('იტვირთება…');
   const failures = [];
-  for (const channel of [...state.channels]) {
-    try {
-      const data = await api(channel.url);
-      S.renameChannel(state, channel.id, data.channel.title);
-      S.addVideos(state, channel.id, data.items);
-    } catch (error) {
-      failures.push(channel.title);
+  const queue = [...state.channels];
+  const worker = async () => {
+    while (queue.length) {
+      const channel = queue.shift();
+      try {
+        const data = await api(channel.url);
+        S.renameChannel(state, channel.id, data.channel.title);
+        S.addVideos(state, channel.id, data.items);
+      } catch (error) {
+        failures.push(channel.title);
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, state.channels.length) }, worker));
   state.settings.lastRefreshAt = new Date().toISOString();
   S.save(state);
   busy = false;
