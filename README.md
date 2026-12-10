@@ -22,8 +22,8 @@ vercel dev --listen 3010
 ## ტესტები
 
 ```bash
-node --test tests/          # 20 ტესტი: input ნორმალიზაცია, RSS პარსერი, storage
-node tests/api.smoke.js     # ��ოცხალი პროქსის შემოწმება (ინტერნეტი საჭიროა)
+node --test tests/          # 27 ტესტი: input ნორმალიზაცია, RSS პარსერი, storage
+node tests/api.smoke.js     # ცოცხალი პროქსის შემოწმება (ინტერნეტი საჭიროა)
 ```
 
 ## მონაცემთა სქემა (`localStorage["ytk.v1"]`)

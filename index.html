@@ -53,9 +53,10 @@
       <label><input type="checkbox" id="only-new"> მხოლოდ ახალი</label>
       <label class="sr" for="search">ძებნა</label>
       <input id="search" type="search" placeholder="ძებნა სათაურით">
-      <button id="mark-all" class="btn tiny" type="button">ყველა ნანახად</button>
+      <button id="mark-all" class="btn tiny" type="button">ნანახად</button>
       <span class="big" id="count">0</span>
     </div>
+    <noscript><p class="status">JavaScript გამორთულია — აპი ვერ იმუშავებს.</p></noscript>
     <p id="status" class="status" role="status" aria-live="polite" hidden></p>
     <ul id="videos" class="grid"></ul>
   </main>
@@ -67,7 +68,7 @@
     <button id="settings-close" class="btn tiny" type="button" aria-label="პარამეტრების დახურვა">დახურვა ✕</button>
   </div>
   <button id="export" class="btn tiny" type="button">მონაცემების ექსპორტი</button>
-  <label class="btn tiny">იმპორტი<input id="import" type="file" accept="application/json" hidden></label>
+  <label class="btn tiny" for="import">იმპორტი<input id="import" class="sr" type="file" accept="application/json"></label>
   <button id="reset" class="btn tiny danger" type="button">ყველაფრის წაშლა</button>
   <p class="muted">მონაცემები მხოლოდ ამ ბრაუზერში ინახება — სხვა მოწყობილობაზე გადასატანად გამოიყენე ექსპორტი.</p>
 </aside>

@@ -51,7 +51,9 @@ module.exports = async function (req, res) {
       items: buildItems(parsed.items, 30)
     });
   } catch (e) {
-    const known = /^(EMPTY|BAD_)/.test(e.message || '');
-    send(400, { error: known ? e.message : 'UPSTREAM_ERROR' }, 'no-store');
+    const message = e && e.message ? e.message : '';
+    if (/^(EMPTY|BAD_)/.test(message)) return send(400, { error: message }, 'no-store');
+    if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) return send(504, { error: 'UPSTREAM_TIMEOUT' }, 'no-store');
+    send(502, { error: 'UPSTREAM_ERROR' }, 'no-store');
   }
 };

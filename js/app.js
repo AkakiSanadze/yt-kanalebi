@@ -6,13 +6,16 @@ const THUMB = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
 
 let state = S.load();
 let busy = false;
-let seq = 0;
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
   if (text != null) node.textContent = text;
   return node;
+}
+
+function persist() {
+  if (!S.save(state)) toast('მეხსიერება აივსო — წაშალე ძველი არხი ან გააკეთე ექსპორტი');
 }
 
 function toast(msg) {
@@ -40,7 +43,7 @@ function relTime(iso) {
 }
 
 async function api(input) {
-  const res = await fetch(`/api/feed?url=${encodeURIComponent(input)}`);
+  const res = await fetch(`/api/feed?url=${encodeURIComponent(input)}`, { signal: AbortSignal.timeout(15000) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'REQUEST_FAILED');
   return data;
@@ -54,7 +57,7 @@ function renderChannels() {
   all.setAttribute('aria-pressed', String(state.settings.channel === 'all'));
   all.addEventListener('click', () => {
     state.settings.channel = 'all';
-    S.save(state);
+    persist();
     render();
   });
   nav.append(all);
@@ -69,7 +72,7 @@ function renderChannels() {
     if (unread) chip.append(el('span', 'n', String(unread)));
     chip.addEventListener('click', () => {
       state.settings.channel = state.settings.channel === channel.id ? 'all' : channel.id;
-      S.save(state);
+      persist();
       render();
     });
     const remove = el('span', 'x', '✕');
@@ -78,7 +81,7 @@ function renderChannels() {
       event.stopPropagation();
       if (!confirm(`წავშალო „${channel.title}“?`)) return;
       S.removeChannel(state, channel.id);
-      S.save(state);
+      persist();
       render();
       toast('არხი წაშლილია');
     });
@@ -92,9 +95,8 @@ function renderChannels() {
 
 function visibleRows() {
   const query = state.settings.q.trim().toLowerCase();
-  const ids = state.settings.channel === 'all' ? state.channels.map((c) => c.id) : [state.settings.channel];
   const rows = [];
-  for (const id of ids) {
+  for (const id of S.channelIds(state)) {
     const channel = state.channels.find((c) => c.id === id);
     if (!channel) continue;
     for (const video of state.videos[id] || []) {
@@ -143,13 +145,13 @@ function renderVideos() {
 
     const meta = el('p', 'meta');
     meta.append(el('span', null, relTime(video.published)));
-    meta.append(el('span', null, `${video.views.toLocaleString('ka-GE')} ნახვა`));
+    meta.append(el('span', null, `${(Number(video.views) || 0).toLocaleString('ka-GE')} ნახვა`));
     const mark = el('button', 'mark', isNew ? 'ნანახად' : '✓ ნანახი');
     mark.type = 'button';
     mark.dataset.seen = isNew ? '0' : '1';
     mark.addEventListener('click', () => {
       S.markSeen(state, channel.id, video.published);
-      S.save(state);
+      persist();
       render();
     });
     meta.append(mark);
@@ -191,20 +193,23 @@ async function addChannel(raw) {
       return;
     }
     S.addVideos(state, data.channel.id, data.items);
-    S.save(state);
+    persist();
     input.value = '';
     setStatus('');
     render();
     toast(`დამატებულია: ${data.channel.title || data.channel.id}`);
   } catch (error) {
+    const reason = error && error.name === 'TimeoutError' ? 'UPSTREAM_TIMEOUT' : error.message;
     const map = {
       CHANNEL_NOT_FOUND: 'არხი ვერ მოიძებნა — შეამოწმე ლინკი.',
       BAD_HOST: 'მხოლოდ youtube.com ლინკები.',
       BAD_PATH: 'ეს ლინკი არხს არ ჰგავს. გამოიყენე @handle ან /channel/UC… ლინკი.',
       BAD_URL: 'ლინკი არასწორია.',
-      EMPTY: 'ჩასვი არხის ლინკი.'
+      EMPTY: 'ჩასვი არხის ლინკი.',
+      REQUEST_FAILED: 'სერვერმა ვერ უპასუხა — სცადე ხელახლა.',
+      UPSTREAM_TIMEOUT: 'YouTube-მა დააგვიანა — სცადე ხელახლა.'
     };
-    setStatus(map[error.message] || `დამატება ვერ მოხდა (${error.message}).`);
+    setStatus(map[reason] || `დამატება ვერ მოხდა (${reason}).`);
   }
 }
 
@@ -232,8 +237,8 @@ async function refresh(force) {
     }
   };
   await Promise.all(Array.from({ length: Math.min(4, state.channels.length) }, worker));
-  state.settings.lastRefreshAt = new Date().toISOString();
-  S.save(state);
+  if (failures.length < state.channels.length) state.settings.lastRefreshAt = new Date().toISOString();
+  persist();
   busy = false;
   render();
   if (failures.length) toast(`ვერ ჩაიტვირთა: ${failures.slice(0, 3).join(', ')}${failures.length > 3 ? '…' : ''}`);
@@ -248,17 +253,21 @@ $('#add-form').addEventListener('submit', (event) => {
 
 $('#refresh').addEventListener('click', () => refresh(true));
 
-$('#mark-all').addEventListener('click', () => {
+function markAllSeen() {
+  const ids = S.channelIds(state);
+  if (!ids.length) return;
   const now = new Date().toISOString();
-  for (const channel of state.channels) S.markSeen(state, channel.id, now);
-  S.save(state);
+  for (const id of ids) S.markSeen(state, id, now);
+  persist();
   render();
-  toast('ყველა ნანახად აღნიშნულია');
-});
+  toast(ids.length === 1 ? 'ნანახად აღნიშნულია' : 'ყველა ნანახად აღნიშნულია');
+}
+
+$('#mark-all').addEventListener('click', markAllSeen);
 
 function setOnlyNew(value) {
   state.settings.onlyNew = value;
-  S.save(state);
+  persist();
   render();
 }
 
@@ -267,7 +276,7 @@ $('#only-new-top').addEventListener('click', () => setOnlyNew(!state.settings.on
 
 $('#search').addEventListener('input', (event) => {
   state.settings.q = event.target.value;
-  S.save(state);
+  persist();
   renderVideos();
 });
 
@@ -294,10 +303,16 @@ document.addEventListener('click', (event) => {
 $('#export').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
   const link = el('a');
-  link.href = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(blob);
+  link.href = url;
   link.download = `yt-kanalebi-${new Date().toISOString().slice(0, 10)}.json`;
+  link.hidden = true;
+  document.body.append(link);
   link.click();
-  URL.revokeObjectURL(link.href);
+  setTimeout(() => {
+    link.remove();
+    URL.revokeObjectURL(url);
+  }, 1500);
   toast('ექსპორტი ჩამოტვირთულია');
 });
 
@@ -306,16 +321,14 @@ $('#import').addEventListener('change', async (event) => {
   if (!file) return;
   try {
     const data = JSON.parse(await file.text());
-    if (!Array.isArray(data.channels)) throw new Error('SHAPE');
-    state = {
-      v: 1,
-      channels: data.channels.filter((c) => c && typeof c.id === 'string'),
-      videos: data.videos && typeof data.videos === 'object' ? data.videos : {},
-      settings: { ...state.settings, channel: 'all', onlyNew: false, q: '' }
-    };
-    S.save(state);
+    if (!data || !Array.isArray(data.channels)) throw new Error('SHAPE');
+    const before = state.channels.length;
+    state = S.importState(data, state.settings);
+    state.settings.channel = 'all';
+    state.settings.q = '';
+    persist();
     render();
-    toast('იმპორტი დასრულდა');
+    toast(before ? `იმპორტი: ${state.channels.length} არხი` : `დამატებულია ${state.channels.length} არხი`);
     await refresh(true);
   } catch (_) {
     toast('ფაილი არასწორია — საჭიროა ექსპორტირებული JSON');
@@ -349,5 +362,4 @@ if ('serviceWorker' in navigator) {
 }
 
 render();
-seq += 1;
 refresh(false);

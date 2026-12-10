@@ -1,4 +1,4 @@
-const CACHE = 'ytk-v2';
+const CACHE = 'ytk-v3';
 const SHELL = [
   './',
   'index.html',
@@ -32,7 +32,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        if (response.ok) {
+        if (response.ok || response.type === 'opaque') {
           const copy = response.clone();
           caches.open(CACHE).then((cache) => cache.put(event.request, copy));
         }

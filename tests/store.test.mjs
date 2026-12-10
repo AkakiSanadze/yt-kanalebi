@@ -73,6 +73,39 @@ test('removeChannel drops videos and resets filter', () => {
   assert.equal(s.settings.channel, 'all');
 });
 
+test('load normalizes channel fields', () => {
+  localStorage.setItem('ytk.v1', JSON.stringify({ v: 1, channels: [{ id: 'UC1' }], videos: {}, settings: {} }));
+  const s = S.load();
+  assert.equal(s.channels[0].title, 'UC1');
+  assert.equal(s.channels[0].url, 'https://www.youtube.com/channel/UC1');
+  assert.equal(s.channels[0].lastSeenAt, null);
+  localStorage.removeItem('ytk.v1');
+});
+
+test('importState drops junk and normalizes videos', () => {
+  const s = S.importState({
+    channels: [null, { id: 'UC1', title: '  A  ' }, { title: 'no id' }],
+    videos: { UC1: [{ id: 'v1', title: 't', published: '2026-12-01T00:00:00+00:00', views: '12' }, {}] },
+    settings: { channel: 'UC1' }
+  }, { onlyNew: true });
+  assert.equal(s.channels.length, 1);
+  assert.equal(s.channels[0].title, 'A');
+  assert.equal(s.channels[0].url, 'https://www.youtube.com/channel/UC1');
+  assert.equal(s.videos.NC1, undefined);
+  assert.equal(s.videos.UC1.length, 1);
+  assert.equal(s.videos.UC1[0].views, 12);
+  assert.equal(s.settings.channel, 'UC1');
+  assert.equal(s.settings.onlyNew, true);
+});
+
+test('save reports failure instead of throwing', () => {
+  const real = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error('quota'); };
+  assert.equal(S.save(S.load()), false);
+  localStorage.setItem = real;
+  assert.equal(S.save(S.load()), true);
+});
+
 test('load survives corrupted storage', () => {
   localStorage.setItem('ytk.v1', '{not json');
   const s = S.load();
