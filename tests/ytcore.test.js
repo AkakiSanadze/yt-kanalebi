@@ -61,3 +61,6 @@ test('double-escaped entities are decoded in a single pass', () => {
   const xml = '<feed><title>&amp;lt;tag&amp;gt; &amp;#39;</title></feed>';
   assert.strictEqual(parseFeedXml(xml).channelTitle, '&lt;tag&gt; &#39;');
 });
+test('extracts channel id from canonical link', () => {
+  assert.strictEqual(extractChannelId(`<link rel="canonical" href="https://www.youtube.com/channel/${ID}">`), ID);
+});

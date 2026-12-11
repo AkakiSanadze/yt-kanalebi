@@ -7,6 +7,7 @@
 <meta name="description" content="პირადი YouTube დაფა — მხოლოდ შენ მიერ არჩეული არხების ახალი ვიდეოები, ერთ სივრცეში.">
 <meta name="theme-color" content="#fbf7ee">
 <link rel="manifest" href="manifest.json">
+<link rel="icon" href="favicon/icon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon/favicon-32x32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="favicon/apple-touch-icon.png">
 <link rel="stylesheet" href="css/tokens.css">
@@ -21,7 +22,7 @@
   <div class="band-in">
     <div class="top">
       <div>
-        <p class="tag">პირადი დაფა · <span id="chan-count">0</span> არხი</p>
+        <p class="tag">პირადი დაფა · <span id="chan-count">0</span> არხი<span id="last-refresh"></span></p>
         <h1>მხოლოდ<br><em>ჩემი</em> არხები <span id="unread" class="badge" hidden></span></h1>
         <p class="sub">YouTube-ის ხმაური გვერდზე. აქ მხოლოდ ის არხებია, რომლებსაც დღეს თვალს ვადევნებ.</p>
       </div>
@@ -56,7 +57,7 @@
       <span class="big" id="count">0 ვიდეო</span>
     </div>
     <noscript><p class="status">JavaScript გამორთულია — აპი ვერ იმუშავებს.</p></noscript>
-    <p id="status" class="status" role="status" aria-live="polite" hidden></p>
+    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <ul id="videos" class="grid"></ul>
   </main>
 </div>
@@ -72,7 +73,7 @@
   <p class="muted">მონაცემები მხოლოდ ამ ბრაუზერში ინახება — სხვა მოწყობილობაზე გადასატანად გამოიყენე ექსპორტი.</p>
 </aside>
 
-<div id="toast" class="toast" role="status" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <footer class="foot">პირადი დაფა · მხოლოდ შენი არხები · მონაცემები ლოკალურია</footer>
 </body>
 </html>

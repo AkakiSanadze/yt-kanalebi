@@ -1,0 +1,54 @@
+import * as S from './store.js';
+
+export function relTime(iso, nowMs = Date.now()) {
+  if (!iso) return '';
+  const ts = new Date(iso).getTime();
+  if (!Number.isFinite(ts)) return '';
+  const diff = Math.max(0, (nowMs - ts) / 1000);
+  if (diff < 60) return 'ახლახანს';
+  if (diff < 3600) return `${Math.floor(diff / 60)} წთ`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)} სთ`;
+  if (diff < 2592000) return `${Math.floor(diff / 86400)} დღე`;
+  return new Date(ts).toLocaleDateString('ka-GE');
+}
+
+export function filterRows(state) {
+  const query = state.settings.q.trim().toLowerCase();
+  const matchChannel = state.settings.channel === 'all';
+  const channelMap = new Map(state.channels.map((c) => [c.id, c]));
+  const rows = [];
+  for (const id of S.channelIds(state)) {
+    const channel = channelMap.get(id);
+    if (!channel) continue;
+    const chMatch = matchChannel && query && channel.title.toLowerCase().includes(query);
+    for (const video of state.videos[id] || []) {
+      if (state.settings.onlyNew && !S.isNew(channel, video)) continue;
+      if (query && !chMatch && !video.title.toLowerCase().includes(query)) continue;
+      rows.push({ channel, video });
+    }
+  }
+  return rows.sort((a, b) => (a.video.published < b.video.published ? 1 : a.video.published > b.video.published ? -1 : 0));
+}
+
+export function snapshotSeenState(state, ids) {
+  const set = new Set(ids);
+  return state.channels
+    .filter((c) => set.has(c.id))
+    .map((c) => ({
+      id: c.id,
+      lastSeenAt: c.lastSeenAt,
+      seenIds: [...(c.seenIds || [])],
+      unseenIds: [...(c.unseenIds || [])]
+    }));
+}
+
+export function restoreSeenState(state, snapshot) {
+  const map = new Map((snapshot || []).map((s) => [s.id, s]));
+  for (const c of state.channels) {
+    const prev = map.get(c.id);
+    if (!prev) continue;
+    c.lastSeenAt = prev.lastSeenAt;
+    c.seenIds = [...prev.seenIds];
+    c.unseenIds = [...prev.unseenIds];
+  }
+}

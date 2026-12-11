@@ -9,7 +9,6 @@ module.exports = async function (req, res) {
     res.writeHead(code, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': cache,
-      'Access-Control-Allow-Origin': '*',
       'X-Content-Type-Options': 'nosniff'
     });
     res.end(JSON.stringify(obj));
@@ -23,6 +22,7 @@ module.exports = async function (req, res) {
   } catch (_) {
     return send(400, { error: 'BAD_URL' }, 'no-store');
   }
+  if (raw && raw.length > 512) return send(400, { error: 'BAD_URL' }, 'no-store');
 
   try {
     const channel = normalizeChannelInput(raw);
@@ -50,7 +50,10 @@ module.exports = async function (req, res) {
     });
     if (!feed.ok) return send(502, { error: 'FEED_FAILED', status: feed.status }, 'no-store');
 
-    const parsed = parseFeedXml(await feed.text());
+    const xml = await feed.text();
+    if (!/<feed[\s>]/i.test(xml)) return send(502, { error: 'FEED_INVALID' }, 'no-store');
+
+    const parsed = parseFeedXml(xml);
     send(200, {
       channel: { id, url, title: parsed.channelTitle },
       items: buildItems(parsed.items, 30)

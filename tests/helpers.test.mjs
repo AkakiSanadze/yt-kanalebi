@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert';
+
+globalThis.localStorage = {
+  _d: {},
+  getItem(k) { return this._d[k] ?? null; },
+  setItem(k, v) { this._d[k] = String(v); },
+  removeItem(k) { delete this._d[k]; }
+};
+
+const S = await import('../js/store.js');
+const H = await import('../js/helpers.js');
+
+test('relTime formats seconds, hours, days without 60m or 24h overflow', () => {
+  const now = new Date('2026-12-11T12:00:00Z').getTime();
+  assert.equal(H.relTime('2026-12-11T11:59:30Z', now), 'ახლახანს');
+  assert.equal(H.relTime('2026-12-11T11:00:01Z', now), '59 წთ');
+  assert.equal(H.relTime('2026-12-10T12:01:00Z', now), '23 სთ');
+  assert.equal(H.relTime('2026-12-09T12:00:00Z', now), '2 დღე');
+  assert.equal(H.relTime('bad', now), '');
+});
+
+test('filterRows matches video title and channel title when channel=all', () => {
+  const s = S.load();
+  S.addChannel(s, { id: 'UC1', title: 'TechTalk' });
+  S.addChannel(s, { id: 'UC2', title: 'Cooking' });
+  S.addVideos(s, 'UC1', [{ id: 'v1', title: 'Intro to JS', published: '2026-12-10T00:00:00Z' }]);
+  S.addVideos(s, 'UC2', [{ id: 'v2', title: 'Khachapuri', published: '2026-12-11T00:00:00Z' }]);
+
+  s.settings.q = 'techtalk';
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['v1']);
+
+  s.settings.q = 'khacha';
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['v2']);
+});
+
+test('snapshotSeenState and restoreSeenState cleanly undo markChannelSeen', () => {
+  const s = S.load();
+  S.addChannel(s, { id: 'UC1', title: 'A' });
+  S.addVideos(s, 'UC1', [
+    { id: 'v1', published: '2026-12-01T00:00:00Z' },
+    { id: 'v2', published: '2026-12-05T00:00:00Z' }
+  ]);
+  S.toggleSeen(s, 'UC1', 'v2');
+  assert.equal(S.unread(s), 1);
+
+  const snap = H.snapshotSeenState(s, ['UC1']);
+  S.markChannelSeen(s, 'UC1', '2026-12-10T00:00:00Z');
+  assert.equal(S.unread(s), 0);
+
+  H.restoreSeenState(s, snap);
+  assert.equal(S.unread(s), 1);
+  assert.equal(S.isNew(s.channels[0], s.videos.UC1[0]), false);
+  assert.equal(S.isNew(s.channels[0], s.videos.UC1[1]), true);
+});

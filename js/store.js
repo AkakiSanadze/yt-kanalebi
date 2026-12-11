@@ -1,5 +1,29 @@
 const KEY = 'ytk.v1';
 const CAP = 60;
+const YT_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com']);
+
+function safeChannelUrl(rawUrl, id) {
+  const fallback = `https://www.youtube.com/channel/${id}`;
+  if (typeof rawUrl !== 'string' || !rawUrl) return fallback;
+  try {
+    const u = new URL(rawUrl);
+    return u.protocol === 'https:' && YT_HOSTS.has(u.hostname.toLowerCase()) ? rawUrl : fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function safeThumbUrl(rawThumb, id) {
+  const fallback = THUMB(id);
+  if (typeof rawThumb !== 'string' || !rawThumb) return fallback;
+  try {
+    const u = new URL(rawThumb);
+    const host = u.hostname.toLowerCase();
+    return u.protocol === 'https:' && (host === 'ytimg.com' || host.endsWith('.ytimg.com')) ? rawThumb : fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
 
 const blankSettings = () => ({ onlyNew: false, channel: 'all', q: '', lastRefreshAt: null });
 
@@ -27,7 +51,7 @@ function normalizeChannel(raw) {
   return {
     id: raw.id,
     title: String(raw.title || raw.id).trim() || raw.id,
-    url: typeof raw.url === 'string' && raw.url.startsWith('https://') ? raw.url : `https://www.youtube.com/channel/${raw.id}`,
+    url: safeChannelUrl(raw.url, raw.id),
     addedAt: typeof raw.addedAt === 'string' ? raw.addedAt : new Date().toISOString(),
     lastSeenAt: typeof raw.lastSeenAt === 'string' ? raw.lastSeenAt : null,
     seenIds,
@@ -46,9 +70,9 @@ function normalizeVideo(raw) {
   return {
     id: raw.id,
     title: String(raw.title || raw.id),
-    published: parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : rawPublished,
+    published: parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : '',
     views: Number(raw.views) || 0,
-    thumb: typeof raw.thumb === 'string' && raw.thumb ? raw.thumb : THUMB(raw.id)
+    thumb: safeThumbUrl(raw.thumb, raw.id)
   };
 }
 
@@ -200,6 +224,7 @@ export function isNew(channel, video) {
   if (!video) return false;
   if (Array.isArray(channel.seenIds) && channel.seenIds.includes(video.id)) return false;
   if (Array.isArray(channel.unseenIds) && channel.unseenIds.includes(video.id)) return true;
+  if (!video.published) return false;
   return !channel.lastSeenAt || video.published > channel.lastSeenAt;
 }
 

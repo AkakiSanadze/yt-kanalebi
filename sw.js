@@ -1,4 +1,4 @@
-const CACHE = 'ytk-v6';
+const CACHE = 'ytk-v7';
 const SHELL = [
   './',
   'index.html',
@@ -6,7 +6,10 @@ const SHELL = [
   'css/style.css',
   'js/theme.js',
   'js/store.js',
+  'js/helpers.js',
   'js/app.js',
+  'favicon/icon.svg',
+  'favicon/icon-192.png',
   'manifest.json',
   'offline.html'
 ];

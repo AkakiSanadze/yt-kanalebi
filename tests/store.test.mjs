@@ -156,3 +156,19 @@ test('toggleSeen can unmark a video older than lastSeenAt and markChannelSeen re
   assert.deepEqual(s.channels[0].seenIds, []);
   assert.deepEqual(s.channels[0].unseenIds, []);
 });
+
+test('importState sanitizes untrusted channel urls, thumbs, and invalid published dates', () => {
+  const s = S.importState({
+    channels: [{ id: 'UC1', url: 'https://evil.example/steal', title: 'X' }],
+    videos: {
+      UC1: [
+        { id: 'v1', title: 'bad thumb', published: '2026-12-01T00:00:00Z', thumb: 'https://evil.example/px.png' },
+        { id: 'v2', title: 'bad date', published: 'not-a-date' }
+      ]
+    }
+  });
+  assert.equal(s.channels[0].url, 'https://www.youtube.com/channel/UC1');
+  assert.equal(s.videos.UC1[0].thumb, 'https://i.ytimg.com/vi/v1/mqdefault.jpg');
+  assert.equal(s.videos.UC1[1].published, '');
+  assert.equal(S.isNew(s.channels[0], s.videos.UC1[1]), false);
+});
