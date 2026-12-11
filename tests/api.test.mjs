@@ -104,4 +104,44 @@ test('api/feed resolves handle and returns parsed feed with cache headers and no
   assert.equal(r.json.channel.id, id);
   assert.equal(r.json.channel.title, 'Test & Channel');
   assert.equal(r.json.items.length, 2);
+  assert.equal(r.json.source, 'rss');
+});
+
+test('api/feed falls back to channel HTML when RSS is down (503) and returns 200', async () => {
+  const id = 'UC_x5XG1OV2P6uZZ5FSM9Ttw';
+  const HTML = fs.readFileSync(path.join(process.cwd(), 'tests', 'fixtures', 'channel.html'), 'utf8');
+  const calls = [];
+  const r = await runHandler({ method: 'GET', url: `/?url=${id}` }, async (url) => {
+    calls.push(url);
+    if (calls.length === 1) return { ok: false, status: 503, text: async () => 'server error' };
+    return { ok: true, status: 200, text: async () => HTML };
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.source, 'html');
+  assert.equal(r.json.channel.id, id);
+  assert.equal(r.json.channel.title, 'Test & HTML Channel');
+  assert.equal(r.json.items.length, 3);
+  assert.match(calls[1], /\/videos$/);
+});
+
+test('api/feed falls back to channel HTML when RSS returns an HTML error page', async () => {
+  const id = 'UC_x5XG1OV2P6uZZ5FSM9Ttw';
+  const HTML = fs.readFileSync(path.join(process.cwd(), 'tests', 'fixtures', 'channel.html'), 'utf8');
+  const calls = [];
+  const r = await runHandler({ method: 'GET', url: `/?url=${id}` }, async (url) => {
+    calls.push(url);
+    if (calls.length === 1) return { ok: true, status: 200, text: async () => '<!doctype html><html>consent</html>' };
+    return { ok: true, status: 200, text: async () => HTML };
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.source, 'html');
+  assert.equal(r.json.items.length, 3);
+});
+
+test('api/feed returns 502 FEED_FAILED when RSS fails and fallback page is unreachable', async () => {
+  const id = 'UC_x5XG1OV2P6uZZ5FSM9Ttw';
+  const r = await runHandler({ method: 'GET', url: `/?url=${id}` }, async () => ({ ok: false, status: 503 }));
+  assert.equal(r.status, 502);
+  assert.equal(r.json.error, 'FEED_FAILED');
+  assert.equal(r.json.status, 503);
 });

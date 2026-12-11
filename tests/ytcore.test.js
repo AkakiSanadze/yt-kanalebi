@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { normalizeChannelInput, encodeChannelPath, extractChannelId, parseFeedXml, buildItems } = require('../lib/ytcore.js');
+const { normalizeChannelInput, encodeChannelPath, extractChannelId, parseFeedXml, parseChannelHtml, relativeToIso, parseViewCount, buildItems } = require('../lib/ytcore.js');
 
 const ID = 'UC_x5XG1OV2P6uZZ5FSM9Ttw';
 const XML = fs.readFileSync(path.join(__dirname, 'fixtures', 'feed.xml'), 'utf8');
@@ -63,4 +63,54 @@ test('double-escaped entities are decoded in a single pass', () => {
 });
 test('extracts channel id from canonical link', () => {
   assert.strictEqual(extractChannelId(`<link rel="canonical" href="https://www.youtube.com/channel/${ID}">`), ID);
+});
+
+const HTML = fs.readFileSync(path.join(__dirname, 'fixtures', 'channel.html'), 'utf8');
+
+test('relativeToIso parses English relative times', () => {
+  const now = Date.now();
+  const iso3d = relativeToIso('3 days ago');
+  const diff = now - Date.parse(iso3d);
+  assert.ok(diff > 3 * 86400000 - 60000 && diff < 3 * 86400000 + 60000);
+  const iso1h = relativeToIso('Streamed 1 hour ago');
+  assert.ok(Math.abs(now - Date.parse(iso1h) - 3600000) < 60000);
+  assert.ok(Math.abs(now - Date.parse(relativeToIso('just now'))) < 60000);
+  assert.strictEqual(relativeToIso('220K views'), '');
+  assert.strictEqual(relativeToIso(''), '');
+  assert.strictEqual(relativeToIso('8\u00a0hours ago'), relativeToIso('8 hours ago'));
+});
+
+test('parseViewCount handles K/M/commas/no-views', () => {
+  assert.strictEqual(parseViewCount('220K views'), 220000);
+  assert.strictEqual(parseViewCount('2.5M views'), 2500000);
+  assert.strictEqual(parseViewCount('1,234 views'), 1234);
+  assert.strictEqual(parseViewCount('No views'), 0);
+  assert.strictEqual(parseViewCount(''), 0);
+  assert.strictEqual(parseViewCount('12K views'), 12000);
+});
+
+test('parseChannelHtml extracts lockups, legacy renderers and channel title', () => {
+  const r = parseChannelHtml(HTML);
+  assert.strictEqual(r.channelTitle, 'Test & HTML Channel');
+  assert.strictEqual(r.items.length, 3);
+  const byId = new Map(r.items.map((it) => [it.id, it]));
+  assert.strictEqual(byId.get('aaabbbcccdd').title, 'HTML Video One');
+  assert.strictEqual(byId.get('aaabbbcccdd').views, 1234);
+  assert.ok(Date.parse(byId.get('aaabbbcccdd').published) > 0);
+  assert.strictEqual(byId.get('eeefffggghh').title, 'HTML & Video "Two"');
+  assert.strictEqual(byId.get('eeefffggghh').views, 2500000);
+  assert.strictEqual(byId.get('fff00011122').title, 'Legacy Video');
+  assert.strictEqual(byId.get('fff00011122').views, 12000);
+  assert.strictEqual(byId.get('fff00011122').thumb, 'https://i.ytimg.com/vi/fff00011122/mqdefault.jpg');
+});
+
+test('parseChannelHtml returns empty items for junk html', () => {
+  const r = parseChannelHtml('<!doctype html><html>consent wall</html>');
+  assert.strictEqual(r.items.length, 0);
+  assert.strictEqual(r.channelTitle, '');
+});
+
+test('parseChannelHtml output feeds buildItems (desc by published)', () => {
+  const out = buildItems(parseChannelHtml(HTML).items, 30);
+  assert.deepStrictEqual(out.map((it) => it.id), ['eeefffggghh', 'aaabbbcccdd', 'fff00011122']);
 });

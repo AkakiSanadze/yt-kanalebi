@@ -286,7 +286,8 @@ async function addChannel(raw) {
       EMPTY: 'ჩასვი არხის ლინკი.',
       REQUEST_FAILED: 'სერვერმა ვერ უპასუხა — სცადე ხელახლა.',
       UPSTREAM_TIMEOUT: 'YouTube-მა დააგვიანა — სცადე ხელახლა.',
-      FEED_INVALID: 'არხის ფიდი დროებით მიუწვდომელია.'
+      FEED_INVALID: 'არხის ფიდი დროებით მიუწვდომელია.',
+      FEED_FAILED: 'YouTube-ის ფიდ-სერვერი დროებით ავარიულია — სცადე რამდენიმე წუთში.'
     };
     setStatus(map[reason] || `დამატება ვერ მოხდა (${reason}).`);
   } finally {
