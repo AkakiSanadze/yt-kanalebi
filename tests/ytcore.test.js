@@ -52,3 +52,12 @@ test('parses handle page html', () => {
   assert.strictEqual(extractChannelId('<script>{"externalId":"UC_x5XG1OV2P6uZZ5FSM9Ttw"}</script>'), ID);
   assert.strictEqual(extractChannelId('no id here'), '');
 });
+test('channel tab suffixes and uppercase protocol accepted', () => {
+  assert.strictEqual(normalizeChannelInput('HTTP://www.youtube.com/@GoogleDevelopers/videos').path, '/@GoogleDevelopers');
+  assert.strictEqual(normalizeChannelInput(`https://www.youtube.com/channel/${ID}/shorts`).id, ID);
+  assert.strictEqual(normalizeChannelInput('https://www.youtube.com/c/SomeName/streams').path, '/c/SomeName');
+});
+test('double-escaped entities are decoded in a single pass', () => {
+  const xml = '<feed><title>&amp;lt;tag&amp;gt; &amp;#39;</title></feed>';
+  assert.strictEqual(parseFeedXml(xml).channelTitle, '&lt;tag&gt; &#39;');
+});

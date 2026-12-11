@@ -35,9 +35,9 @@ function setStatus(msg, kind) {
 function relTime(iso) {
   const diff = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
   if (!Number.isFinite(diff)) return '';
-  if (diff < 3600) return `${Math.max(1, Math.round(diff / 60))} წთ`;
-  if (diff < 86400) return `${Math.round(diff / 3600)} სთ`;
-  if (diff < 2592000) return `${Math.round(diff / 86400)} დღე`;
+  if (diff < 3600) return `${Math.max(1, Math.floor(diff / 60))} წთ`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)} სთ`;
+  if (diff < 2592000) return `${Math.floor(diff / 86400)} დღე`;
   return new Date(iso).toLocaleDateString('ka-GE');
 }
 
@@ -51,8 +51,9 @@ async function api(input) {
 function renderChannels() {
   const nav = $('#channels');
   nav.textContent = '';
-  const all = el('button', 'chip', 'ყველა');
+  const all = el('button', 'chip chip-all', 'ყველა');
   all.type = 'button';
+  all.dataset.channelId = 'all';
   all.setAttribute('aria-pressed', String(state.settings.channel === 'all'));
   all.addEventListener('click', () => {
     state.settings.channel = 'all';
@@ -62,29 +63,33 @@ function renderChannels() {
   nav.append(all);
 
   for (const channel of state.channels) {
-    const chip = el('button', 'chip');
-    chip.type = 'button';
-    chip.setAttribute('aria-pressed', String(state.settings.channel === channel.id));
-    chip.title = channel.title;
-    chip.append(el('span', 'chip-label', channel.title));
+    const chip = el('div', 'chip');
+    const select = el('button', 'chip-btn');
+    select.type = 'button';
+    select.dataset.channelId = channel.id;
+    select.setAttribute('aria-pressed', String(state.settings.channel === channel.id));
+    select.title = channel.title;
+    select.append(el('span', 'chip-label', channel.title));
     const unread = (state.videos[channel.id] || []).filter((v) => S.isNew(channel, v)).length;
-    if (unread) chip.append(el('span', 'n', String(unread)));
-    chip.addEventListener('click', () => {
+    if (unread) select.append(el('span', 'n', String(unread)));
+    select.addEventListener('click', () => {
       state.settings.channel = state.settings.channel === channel.id ? 'all' : channel.id;
       persist();
       render();
     });
-    const remove = el('span', 'x', '✕');
+    const remove = el('button', 'x', '✕');
+    remove.type = 'button';
+    remove.dataset.removeChannelId = channel.id;
     remove.title = `არხის წაშლა: ${channel.title}`;
-    remove.addEventListener('click', (event) => {
-      event.stopPropagation();
+    remove.setAttribute('aria-label', `არხის წაშლა: ${channel.title}`);
+    remove.addEventListener('click', () => {
       if (!confirm(`წავშალო „${channel.title}“?`)) return;
       S.removeChannel(state, channel.id);
       persist();
       render();
       toast('არხი წაშლილია');
     });
-    chip.append(remove);
+    chip.append(select, remove);
     nav.append(chip);
   }
 
@@ -94,9 +99,10 @@ function renderChannels() {
 
 function visibleRows() {
   const query = state.settings.q.trim().toLowerCase();
+  const channelMap = new Map(state.channels.map((c) => [c.id, c]));
   const rows = [];
   for (const id of S.channelIds(state)) {
-    const channel = state.channels.find((c) => c.id === id);
+    const channel = channelMap.get(id);
     if (!channel) continue;
     for (const video of state.videos[id] || []) {
       if (state.settings.onlyNew && !S.isNew(channel, video)) continue;
@@ -145,11 +151,15 @@ function renderVideos() {
     const meta = el('p', 'meta');
     meta.append(el('span', null, relTime(video.published)));
     meta.append(el('span', null, `${(Number(video.views) || 0).toLocaleString('ka-GE')} ნახვა`));
-    const mark = el('button', 'mark', isNew ? 'ნანახად' : '✓ ნანახი');
+    const mark = el('button', 'mark', isNew ? 'ვნახე' : '✓ ნანახია');
     mark.type = 'button';
     mark.dataset.seen = isNew ? '0' : '1';
+    mark.dataset.channelId = channel.id;
+    mark.dataset.videoId = video.id;
+    mark.setAttribute('aria-pressed', String(!isNew));
+    mark.title = isNew ? 'ნანახად მონიშვნა' : 'ნანახიდან მოხსნა';
     mark.addEventListener('click', () => {
-      S.markSeen(state, channel.id, video.published);
+      S.toggleSeen(state, channel.id, video.id);
       persist();
       render();
     });
@@ -180,7 +190,23 @@ function renderVideos() {
   }
 }
 
+function captureFocus() {
+  const active = document.activeElement;
+  if (!active || !active.dataset) return null;
+  if (active.classList.contains('mark') && active.dataset.videoId && active.dataset.channelId) {
+    return { sel: `.mark[data-channel-id="${CSS.escape(active.dataset.channelId)}"][data-video-id="${CSS.escape(active.dataset.videoId)}"]` };
+  }
+  if (active.dataset.channelId) {
+    return { sel: `[data-channel-id="${CSS.escape(active.dataset.channelId)}"]` };
+  }
+  if (active.dataset.removeChannelId) {
+    return { sel: `[data-remove-channel-id="${CSS.escape(active.dataset.removeChannelId)}"]` };
+  }
+  return null;
+}
+
 function render() {
+  const focusTarget = captureFocus();
   renderChannels();
   renderVideos();
   const count = S.unread(state);
@@ -189,8 +215,15 @@ function render() {
   badge.textContent = String(count);
   document.title = `${count ? `(${count}) ` : ''}ჩემი არხები`;
   $('#only-new').checked = state.settings.onlyNew;
-  $('#only-new-top').setAttribute('aria-pressed', String(state.settings.onlyNew));
   $('#search').value = state.settings.q;
+  const scopeUnread = S.unread(state, state.settings.channel);
+  const markAllBtn = $('#mark-all');
+  markAllBtn.textContent = state.settings.channel === 'all' ? 'ყველა ნანახად' : 'არხი ნანახად';
+  markAllBtn.disabled = scopeUnread === 0;
+  if (focusTarget) {
+    const elToFocus = document.querySelector(focusTarget.sel);
+    if (elToFocus) elToFocus.focus({ preventScroll: true });
+  }
 }
 
 let adding = false;
@@ -202,7 +235,7 @@ async function addChannel(raw) {
   try {
     const data = await api(raw);
     if (!S.addChannel(state, data.channel)) {
-      setStatus('');
+      renderVideos();
       toast('ეს არხი უკვე დამატებულია');
       return;
     }
@@ -232,11 +265,12 @@ async function addChannel(raw) {
 async function refresh(force) {
   if (busy || !state.channels.length) return;
   if (!force && state.settings.lastRefreshAt && Date.now() - new Date(state.settings.lastRefreshAt).getTime() < TTL) {
-    setStatus('განახლდა ცოტა ხნის წინ.');
-    setTimeout(() => setStatus(''), 2500);
     return;
   }
   busy = true;
+  const refreshBtn = $('#refresh');
+  refreshBtn.disabled = true;
+  refreshBtn.setAttribute('aria-busy', 'true');
   setStatus('იტვირთება…');
   const failures = [];
   const queue = [...state.channels];
@@ -256,6 +290,8 @@ async function refresh(force) {
   if (failures.length < state.channels.length) state.settings.lastRefreshAt = new Date().toISOString();
   persist();
   busy = false;
+  refreshBtn.disabled = false;
+  refreshBtn.removeAttribute('aria-busy');
   render();
   if (failures.length) toast(`ვერ ჩაიტვირთა: ${failures.slice(0, 3).join(', ')}${failures.length > 3 ? '…' : ''}`);
   else if (state.channels.length) toast('განახლებულია');
@@ -271,12 +307,12 @@ $('#refresh').addEventListener('click', () => refresh(true));
 
 function markAllSeen() {
   const ids = S.channelIds(state);
-  if (!ids.length) return;
+  if (!ids.length || S.unread(state, state.settings.channel) === 0) return;
   const now = new Date().toISOString();
-  for (const id of ids) S.markSeen(state, id, now);
+  for (const id of ids) S.markChannelSeen(state, id, now);
   persist();
   render();
-  toast(ids.length === 1 ? 'ნანახად აღნიშნულია' : 'ყველა ნანახად აღნიშნულია');
+  toast(state.settings.channel === 'all' ? 'ყველა არხი ნანახად აღნიშნულია' : 'არხი ნანახად აღნიშნულია');
 }
 
 $('#mark-all').addEventListener('click', markAllSeen);
@@ -288,7 +324,6 @@ function setOnlyNew(value) {
 }
 
 $('#only-new').addEventListener('change', (event) => setOnlyNew(event.target.checked));
-$('#only-new-top').addEventListener('click', () => setOnlyNew(!state.settings.onlyNew));
 
 let qPersist;
 $('#search').addEventListener('input', (event) => {
@@ -340,6 +375,7 @@ $('#import').addEventListener('change', async (event) => {
   try {
     const data = JSON.parse(await file.text());
     if (!data || !Array.isArray(data.channels)) throw new Error('SHAPE');
+    if (state.channels.length && !confirm('იმპორტი ჩაანაცვლებს არსებულ არხებს და ისტორიას. გავაგრძელო?')) return;
     const before = state.channels.length;
     state = S.importState(data, state.settings);
     state.settings.channel = 'all';
@@ -364,15 +400,20 @@ $('#reset').addEventListener('click', () => {
 });
 
 document.addEventListener('keydown', (event) => {
-  const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+  const active = document.activeElement;
+  const typing = !!(active && /^(INPUT|TEXTAREA)$/.test(active.tagName));
   if (event.key === 'Escape') {
     closePanel();
-    if (typing) document.activeElement.blur();
+    if (typing) active.blur();
+    return;
   }
-  if (typing) return;
-  if (event.key === '/') { event.preventDefault(); $('#search').focus(); }
-  if (event.key.toLowerCase() === 'r') refresh(true);
-  if (event.key.toLowerCase() === 'm' && confirm('ყველა ნანახად აღვნიშო?')) $('#mark-all').click();
+  if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.key === '/') { event.preventDefault(); $('#search').focus(); return; }
+  if (event.code === 'KeyR' || event.key.toLowerCase() === 'r') { refresh(true); return; }
+  if ((event.code === 'KeyM' || event.key.toLowerCase() === 'm') && S.unread(state, state.settings.channel) > 0) {
+    const msg = state.settings.channel === 'all' ? 'ყველა არხი ნანახად აღვნიშნო?' : 'არჩეული არხი ნანახად აღვნიშნო?';
+    if (confirm(msg)) markAllSeen();
+  }
 });
 
 if ('serviceWorker' in navigator) {

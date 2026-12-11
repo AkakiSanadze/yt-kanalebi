@@ -17,7 +17,12 @@ module.exports = async function (req, res) {
 
   if (req.method !== 'GET') return send(405, { error: 'METHOD_NOT_ALLOWED' }, 'no-store');
 
-  const raw = new URL(req.url, 'http://localhost').searchParams.get('url');
+  let raw;
+  try {
+    raw = new URL(req.url, 'http://localhost').searchParams.get('url');
+  } catch (_) {
+    return send(400, { error: 'BAD_URL' }, 'no-store');
+  }
 
   try {
     const channel = normalizeChannelInput(raw);

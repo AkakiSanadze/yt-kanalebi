@@ -9,7 +9,6 @@
   --primary:#ffb020;
   --on-primary:#241a02;
   --danger:#b3261e;
-  --ok:#2f6b3a;
   --band-bg:#141312;
   --band-text:#fbf7ee;
   --shadow:4px 4px 0 var(--border);
@@ -31,7 +30,6 @@ html[data-theme="dark"]{
   --primary:#ffb020;
   --on-primary:#241a02;
   --danger:#ff6b5e;
-  --ok:#6fcf8a;
   --band-bg:#080706;
   --band-text:#f6f1e6;
 }

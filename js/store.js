@@ -5,14 +5,33 @@ const blankSettings = () => ({ onlyNew: false, channel: 'all', q: '', lastRefres
 
 const blank = () => ({ v: 1, channels: [], videos: {}, settings: blankSettings() });
 
+function normalizeIdList(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const id of raw) {
+    if (typeof id === 'string' && id && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+      if (out.length >= CAP) break;
+    }
+  }
+  return out;
+}
+
 function normalizeChannel(raw) {
   if (!raw || typeof raw.id !== 'string' || !raw.id) return null;
+  const seenIds = normalizeIdList(raw.seenIds);
+  const seenSet = new Set(seenIds);
+  const unseenIds = normalizeIdList(raw.unseenIds).filter((id) => !seenSet.has(id));
   return {
     id: raw.id,
     title: String(raw.title || raw.id).trim() || raw.id,
     url: typeof raw.url === 'string' && raw.url.startsWith('https://') ? raw.url : `https://www.youtube.com/channel/${raw.id}`,
     addedAt: typeof raw.addedAt === 'string' ? raw.addedAt : new Date().toISOString(),
-    lastSeenAt: typeof raw.lastSeenAt === 'string' ? raw.lastSeenAt : null
+    lastSeenAt: typeof raw.lastSeenAt === 'string' ? raw.lastSeenAt : null,
+    seenIds,
+    unseenIds
   };
 }
 
@@ -35,11 +54,12 @@ function normalizeVideo(raw) {
 
 const newestFirst = (a, b) => (a.published < b.published ? 1 : a.published > b.published ? -1 : 0);
 
-function normalizeVideos(raw) {
+function normalizeVideos(raw, channels) {
   const out = {};
   if (!raw || typeof raw !== 'object') return out;
+  const validIds = Array.isArray(channels) ? new Set(channels.map((c) => c.id)) : null;
   for (const [channelId, list] of Object.entries(raw)) {
-    if (!Array.isArray(list)) continue;
+    if ((validIds && !validIds.has(channelId)) || !Array.isArray(list)) continue;
     const seen = new Set();
     out[channelId] = list
       .map(normalizeVideo)
@@ -48,6 +68,14 @@ function normalizeVideos(raw) {
       .slice(0, CAP);
   }
   return out;
+}
+
+function pruneOverrides(channels, videos) {
+  for (const c of channels) {
+    const valid = new Set((videos[c.id] || []).map((v) => v.id));
+    c.seenIds = (c.seenIds || []).filter((id) => valid.has(id));
+    c.unseenIds = (c.unseenIds || []).filter((id) => valid.has(id));
+  }
 }
 
 function normalizeSettings(raw, channels) {
@@ -69,10 +97,12 @@ export function load() {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (!raw || raw.v !== 1) return blank();
     const channels = Array.isArray(raw.channels) ? raw.channels.map(normalizeChannel).filter(Boolean) : [];
+    const videos = normalizeVideos(raw.videos, channels);
+    pruneOverrides(channels, videos);
     return {
       v: 1,
       channels,
-      videos: normalizeVideos(raw.videos),
+      videos,
       settings: normalizeSettings(raw.settings, channels)
     };
   } catch (_) {
@@ -82,7 +112,8 @@ export function load() {
 
 export function importState(raw, baseSettings) {
   const channels = Array.isArray(raw && raw.channels) ? raw.channels.map(normalizeChannel).filter(Boolean) : [];
-  const videos = normalizeVideos(raw && raw.videos);
+  const videos = normalizeVideos(raw && raw.videos, channels);
+  pruneOverrides(channels, videos);
   const merged = { ...(baseSettings || {}), ...((raw && raw.settings) || {}) };
   return {
     v: 1,
@@ -130,20 +161,54 @@ export function addVideos(state, id, items) {
   state.videos[id] = [...map.values()]
     .sort(newestFirst)
     .slice(0, CAP);
+  const c = state.channels.find((x) => x.id === id);
+  if (c) pruneOverrides([c], state.videos);
 }
 
 export function markSeen(state, id, iso) {
   const c = state.channels.find((x) => x.id === id);
-  if (c && iso && (!c.lastSeenAt || iso > c.lastSeenAt)) c.lastSeenAt = iso;
+  if (!c || !iso) return;
+  if (!c.lastSeenAt || iso > c.lastSeenAt) c.lastSeenAt = iso;
+  c.seenIds = [];
+  c.unseenIds = [];
+}
+
+export function markChannelSeen(state, id, nowIso = new Date().toISOString()) {
+  const c = state.channels.find((x) => x.id === id);
+  if (!c) return;
+  const newest = (state.videos[id] || [])[0]?.published || '';
+  const target = newest && newest > nowIso ? newest : nowIso;
+  markSeen(state, id, target);
+}
+
+export function toggleSeen(state, channelId, videoId) {
+  const c = state.channels.find((x) => x.id === channelId);
+  const v = (state.videos[channelId] || []).find((x) => x.id === videoId);
+  if (!c || !v) return false;
+  const currentlyNew = isNew(c, v);
+  c.seenIds = (c.seenIds || []).filter((id) => id !== videoId);
+  c.unseenIds = (c.unseenIds || []).filter((id) => id !== videoId);
+  if (currentlyNew) {
+    if (!c.lastSeenAt || v.published > c.lastSeenAt) c.seenIds.push(videoId);
+  } else if (c.lastSeenAt && v.published <= c.lastSeenAt) {
+    c.unseenIds.push(videoId);
+  }
+  return true;
 }
 
 export function isNew(channel, video) {
-  return !!video && (!channel.lastSeenAt || video.published > channel.lastSeenAt);
+  if (!video) return false;
+  if (Array.isArray(channel.seenIds) && channel.seenIds.includes(video.id)) return false;
+  if (Array.isArray(channel.unseenIds) && channel.unseenIds.includes(video.id)) return true;
+  return !channel.lastSeenAt || video.published > channel.lastSeenAt;
 }
 
-export function unread(state) {
+export function unread(state, channelId = 'all') {
   let n = 0;
-  for (const c of state.channels) n += (state.videos[c.id] || []).filter((v) => isNew(c, v)).length;
+  for (const c of state.channels) {
+    if (channelId !== 'all' && c.id !== channelId) continue;
+    n += (state.videos[c.id] || []).filter((v) => isNew(c, v)).length;
+  }
   return n;
 }
 

@@ -82,16 +82,19 @@ test('load normalizes channel fields', () => {
   localStorage.removeItem('ytk.v1');
 });
 
-test('importState drops junk and normalizes videos', () => {
+test('importState drops junk, prunes orphan videos, and normalizes videos', () => {
   const s = S.importState({
     channels: [null, { id: 'UC1', title: '  A  ' }, { title: 'no id' }],
-    videos: { UC1: [{ id: 'v1', title: 't', published: '2026-12-01T00:00:00+00:00', views: '12' }, {}] },
+    videos: {
+      UC1: [{ id: 'v1', title: 't', published: '2026-12-01T00:00:00+00:00', views: '12' }, {}],
+      ORPHAN: [{ id: 'v9', title: 'x', published: '2026-12-01T00:00:00+00:00' }]
+    },
     settings: { channel: 'UC1' }
   }, { onlyNew: true });
   assert.equal(s.channels.length, 1);
   assert.equal(s.channels[0].title, 'A');
   assert.equal(s.channels[0].url, 'https://www.youtube.com/channel/UC1');
-  assert.equal(s.videos.NC1, undefined);
+  assert.equal(s.videos.ORPHAN, undefined);
   assert.equal(s.videos.UC1.length, 1);
   assert.equal(s.videos.UC1[0].views, 12);
   assert.equal(s.settings.channel, 'UC1');
@@ -117,4 +120,39 @@ test('load survives corrupted storage', () => {
   const s = S.load();
   assert.deepEqual(s.channels, []);
   localStorage.removeItem('ytk.v1');
+});
+
+test('toggleSeen toggles a single video without affecting older videos', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1' });
+  S.addVideos(s, 'UC1', [
+    { id: 'v1', published: '2026-12-01T00:00:00Z' },
+    { id: 'v2', published: '2026-12-05T00:00:00Z' }
+  ]);
+  assert.equal(S.unread(s), 2);
+  assert.ok(S.toggleSeen(s, 'UC1', 'v2'));
+  assert.equal(S.isNew(s.channels[0], s.videos.UC1[0]), false);
+  assert.equal(S.isNew(s.channels[0], s.videos.UC1[1]), true);
+  assert.equal(S.unread(s), 1);
+  // Toggle back to unseen
+  assert.ok(S.toggleSeen(s, 'UC1', 'v2'));
+  assert.equal(S.unread(s), 2);
+});
+
+test('toggleSeen can unmark a video older than lastSeenAt and markChannelSeen resets overrides', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1' });
+  S.addVideos(s, 'UC1', [
+    { id: 'v1', published: '2026-12-01T00:00:00Z' },
+    { id: 'v2', published: '2026-12-05T00:00:00Z' }
+  ]);
+  S.markChannelSeen(s, 'UC1', '2026-12-10T00:00:00Z');
+  assert.equal(S.unread(s), 0);
+  assert.ok(S.toggleSeen(s, 'UC1', 'v1'));
+  assert.equal(S.unread(s, 'UC1'), 1);
+  assert.equal(S.isNew(s.channels[0], s.videos.UC1[1]), true);
+  S.markChannelSeen(s, 'UC1', '2026-12-11T00:00:00Z');
+  assert.equal(S.unread(s), 0);
+  assert.deepEqual(s.channels[0].seenIds, []);
+  assert.deepEqual(s.channels[0].unseenIds, []);
 });
