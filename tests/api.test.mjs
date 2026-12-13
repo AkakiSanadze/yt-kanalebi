@@ -145,3 +145,32 @@ test('api/feed returns 502 FEED_FAILED when RSS fails and fallback page is unrea
   assert.equal(r.json.error, 'FEED_FAILED');
   assert.equal(r.json.status, 503);
 });
+
+test('api/feed falls back to channel HTML when RSS times out', async () => {
+  const id = 'UC_x5XG1OV2P6uZZ5FSM9Ttw';
+  const HTML = fs.readFileSync(path.join(process.cwd(), 'tests', 'fixtures', 'channel.html'), 'utf8');
+  let n = 0;
+  const r = await runHandler({ method: 'GET', url: `/?url=${id}` }, async () => {
+    n++;
+    if (n === 1) {
+      const err = new Error('timed out');
+      err.name = 'TimeoutError';
+      throw err;
+    }
+    return { ok: true, status: 200, text: async () => HTML };
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.source, 'html');
+  assert.equal(r.json.items.length, 3);
+});
+
+test('api/feed returns 504 when both RSS and HTML fallback time out', async () => {
+  const id = 'UC_x5XG1OV2P6uZZ5FSM9Ttw';
+  const r = await runHandler({ method: 'GET', url: `/?url=${id}` }, async () => {
+    const err = new Error('timed out');
+    err.name = 'TimeoutError';
+    throw err;
+  });
+  assert.equal(r.status, 504);
+  assert.equal(r.json.error, 'UPSTREAM_TIMEOUT');
+});
