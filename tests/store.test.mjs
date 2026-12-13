@@ -48,7 +48,7 @@ test('markSeen only moves forward', () => {
   S.addChannel(s, { id: 'UC1' });
   S.markSeen(s, 'UC1', '2026-12-10T00:00:00+00:00');
   S.markSeen(s, 'UC1', '2026-12-01T00:00:00+00:00');
-  assert.equal(s.channels[0].lastSeenAt, '2026-12-10T00:00:00+00:00');
+  assert.equal(s.channels[0].lastSeenAt, '2026-12-10T00:00:00.000Z');
 });
 
 test('unread counts only videos newer than lastSeenAt', () => {
@@ -171,4 +171,40 @@ test('importState sanitizes untrusted channel urls, thumbs, and invalid publishe
   assert.equal(s.videos.UC1[0].thumb, 'https://i.ytimg.com/vi/v1/mqdefault.jpg');
   assert.equal(s.videos.UC1[1].published, '');
   assert.equal(S.isNew(s.channels[0], s.videos.UC1[1]), false);
+});
+
+test('lastSeenAt and markSeen normalize timestamps to ISO Z and reject invalid dates', () => {
+  const s = S.importState({
+    channels: [
+      { id: 'UC1', lastSeenAt: '2026-12-10T14:00:00+04:00' },
+      { id: 'UC2', lastSeenAt: 'not-a-date' }
+    ]
+  });
+  assert.equal(s.channels[0].lastSeenAt, '2026-12-10T10:00:00.000Z');
+  assert.equal(s.channels[1].lastSeenAt, null);
+
+  S.markSeen(s, 'UC1', '2026-12-10T15:00:00+04:00');
+  assert.equal(s.channels[0].lastSeenAt, '2026-12-10T11:00:00.000Z');
+
+  S.markSeen(s, 'UC1', 'garbage');
+  assert.equal(s.channels[0].lastSeenAt, '2026-12-10T11:00:00.000Z');
+});
+
+test('addVideos with approximate source preserves existing published timestamp', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1' });
+  S.addVideos(s, 'UC1', [{ id: 'v1', title: 'Old title', published: '2026-12-08T09:15:00.000Z', views: 100 }]);
+  // HTML fallback returns a drifting relative-derived timestamp, but fresher views/title
+  S.addVideos(s, 'UC1', [{ id: 'v1', title: 'New title', published: '2026-12-09T12:34:56.000Z', views: 500 }], { approximateDates: true });
+  assert.equal(s.videos.UC1[0].published, '2026-12-08T09:15:00.000Z');
+  assert.equal(s.videos.UC1[0].title, 'New title');
+  assert.equal(s.videos.UC1[0].views, 500);
+});
+
+test('clear removes persisted state from localStorage', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1' });
+  assert.equal(S.save(s), true);
+  S.clear();
+  assert.equal(localStorage.getItem('ytk.v1'), null);
 });

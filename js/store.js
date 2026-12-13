@@ -52,8 +52,8 @@ function normalizeChannel(raw) {
     id: raw.id,
     title: String(raw.title || raw.id).trim() || raw.id,
     url: safeChannelUrl(raw.url, raw.id),
-    addedAt: typeof raw.addedAt === 'string' ? raw.addedAt : new Date().toISOString(),
-    lastSeenAt: typeof raw.lastSeenAt === 'string' ? raw.lastSeenAt : null,
+    addedAt: normalizeIso(raw.addedAt) || new Date().toISOString(),
+    lastSeenAt: normalizeIso(raw.lastSeenAt),
     seenIds,
     unseenIds
   };
@@ -63,14 +63,18 @@ export const THUMB = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
 
 // Canonical ISO-Z so isNew/markSeen/sort string comparisons stay consistent
 // even when imported data uses a different UTC offset notation.
+function normalizeIso(raw) {
+  if (typeof raw !== 'string' || !raw) return null;
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 function normalizeVideo(raw) {
   if (!raw || typeof raw.id !== 'string' || !raw.id) return null;
-  const rawPublished = typeof raw.published === 'string' ? raw.published : '';
-  const parsed = rawPublished ? new Date(rawPublished) : null;
   return {
     id: raw.id,
     title: String(raw.title || raw.id),
-    published: parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : '',
+    published: normalizeIso(raw.published) || '',
     views: Number(raw.views) || 0,
     thumb: safeThumbUrl(raw.thumb, raw.id)
   };
@@ -104,8 +108,7 @@ function pruneOverrides(channels, videos) {
 
 function normalizeSettings(raw, channels) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const lastRefreshAt = typeof r.lastRefreshAt === 'string' && !Number.isNaN(new Date(r.lastRefreshAt).getTime())
-    ? r.lastRefreshAt : null;
+  const lastRefreshAt = normalizeIso(r.lastRefreshAt);
   const settings = {
     onlyNew: !!r.onlyNew,
     channel: r.channel,
@@ -156,6 +159,10 @@ export function save(state) {
   }
 }
 
+export function clear() {
+  try { localStorage.removeItem(KEY); } catch (_) {}
+}
+
 export function addChannel(state, channel) {
   const clean = normalizeChannel(channel);
   if (!clean) return false;
@@ -176,11 +183,17 @@ export function removeChannel(state, id) {
   if (state.settings.channel === id) state.settings.channel = 'all';
 }
 
-export function addVideos(state, id, items) {
+export function addVideos(state, id, items, opts = {}) {
+  const approximateDates = !!(opts && opts.approximateDates);
   const map = new Map((state.videos[id] || []).map((v) => [v.id, v]));
   for (const item of items || []) {
     const clean = normalizeVideo(item);
-    if (clean) map.set(clean.id, clean);
+    if (!clean) continue;
+    const prev = map.get(clean.id);
+    // HTML-fallback dates come from relative ("2 days ago") estimates and drift
+    // every refresh — never overwrite a precise RSS timestamp with them.
+    if (approximateDates && prev && prev.published) clean.published = prev.published;
+    map.set(clean.id, clean);
   }
   state.videos[id] = [...map.values()]
     .sort(newestFirst)
@@ -191,8 +204,9 @@ export function addVideos(state, id, items) {
 
 export function markSeen(state, id, iso) {
   const c = state.channels.find((x) => x.id === id);
-  if (!c || !iso) return;
-  if (!c.lastSeenAt || iso > c.lastSeenAt) c.lastSeenAt = iso;
+  const cleanIso = normalizeIso(iso);
+  if (!c || !cleanIso) return;
+  if (!c.lastSeenAt || cleanIso > c.lastSeenAt) c.lastSeenAt = cleanIso;
   c.seenIds = [];
   c.unseenIds = [];
 }
