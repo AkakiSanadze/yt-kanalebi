@@ -6,6 +6,9 @@ const TTL = 10 * 60 * 1000;
 
 let state = S.load();
 let busy = false;
+// Incremented on import/reset so an in-flight refresh() never writes results
+// into a state object that has been replaced underneath it.
+let stateEpoch = 0;
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -266,11 +269,12 @@ async function addChannel(raw) {
   try {
     const data = await api(raw);
     if (!S.addChannel(state, data.channel)) {
+      input.value = '';
       renderVideos();
       toast('ეს არხი უკვე დამატებულია');
       return;
     }
-    S.addVideos(state, data.channel.id, data.items);
+    S.addVideos(state, data.channel.id, data.items, { approximateDates: data.source === 'html' });
     persist();
     input.value = '';
     setStatus('');
@@ -304,6 +308,7 @@ async function refresh(force) {
     return;
   }
   busy = true;
+  const epoch = stateEpoch;
   const refreshBtn = $('#refresh');
   refreshBtn.disabled = true;
   refreshBtn.setAttribute('aria-busy', 'true');
@@ -313,22 +318,31 @@ async function refresh(force) {
   const worker = async () => {
     while (queue.length) {
       const channel = queue.shift();
+      let data;
       try {
-        const data = await api(channel.url);
-        if (!state.channels.some((c) => c.id === channel.id)) continue;
-        S.renameChannel(state, channel.id, data.channel.title);
-        S.addVideos(state, channel.id, data.items);
-      } catch (error) {
-        if (state.channels.some((c) => c.id === channel.id)) failures.push(channel.title);
+        // Query by channel id: always a direct UC… lookup, never a handle page.
+        data = await api(channel.id);
+      } catch (_) {
+        if (epoch === stateEpoch && state.channels.some((c) => c.id === channel.id)) failures.push(channel.title);
+        continue;
       }
+      if (epoch !== stateEpoch) return;
+      if (!state.channels.some((c) => c.id === channel.id)) continue;
+      S.renameChannel(state, channel.id, data.channel.title);
+      S.addVideos(state, channel.id, data.items, { approximateDates: data.source === 'html' });
     }
   };
   await Promise.all(Array.from({ length: Math.min(4, state.channels.length) }, worker));
+  refreshBtn.disabled = false;
+  refreshBtn.removeAttribute('aria-busy');
+  if (epoch !== stateEpoch) {
+    // state was replaced (import/reset) while we were in flight — do not touch it
+    busy = false;
+    return;
+  }
   if (failures.length < state.channels.length) state.settings.lastRefreshAt = new Date().toISOString();
   persist();
   busy = false;
-  refreshBtn.disabled = false;
-  refreshBtn.removeAttribute('aria-busy');
   render();
   if (failures.length) {
     toast(`ვერ ჩაიტვირთა: ${failures.slice(0, 3).join(', ')}${failures.length > 3 ? '…' : ''}`, {
@@ -438,6 +452,7 @@ $('#import').addEventListener('change', async (event) => {
     if (!data || !Array.isArray(data.channels)) throw new Error('SHAPE');
     if (state.channels.length && !confirm('იმპორტი ჩაანაცვლებს არსებულ არხებს და ისტორიას. გავაგრძელო?')) return;
     const before = state.channels.length;
+    stateEpoch++;
     state = S.importState(data, state.settings);
     state.settings.channel = 'all';
     state.settings.q = '';
@@ -454,7 +469,8 @@ $('#import').addEventListener('change', async (event) => {
 
 $('#reset').addEventListener('click', () => {
   if (!confirm('ყველა არხი და ისტორია წაიშლება. დარწმუნებული ხარ?')) return;
-  try { localStorage.removeItem('ytk.v1'); } catch (_) {}
+  stateEpoch++;
+  S.clear();
   state = S.load();
   render();
   toast('გასუფთავებულია');
@@ -478,7 +494,12 @@ document.addEventListener('keydown', (event) => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) refresh(false);
+  if (!document.hidden) {
+    // Re-render even when the TTL hasn't expired so relative timestamps
+    // ("განახლდა: 5 წთ", video ages) don't sit stale for hours.
+    render();
+    refresh(false);
+  }
 });
 
 if ('serviceWorker' in navigator) {
