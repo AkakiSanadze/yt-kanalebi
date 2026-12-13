@@ -114,3 +114,20 @@ test('parseChannelHtml output feeds buildItems (desc by published)', () => {
   const out = buildItems(parseChannelHtml(HTML).items, 30);
   assert.deepStrictEqual(out.map((it) => it.id), ['eeefffggghh', 'aaabbbcccdd', 'fff00011122']);
 });
+
+test('parseViewCount handles B (billions)', () => {
+  assert.strictEqual(parseViewCount('1.2B views'), 1200000000);
+  assert.strictEqual(parseViewCount('3B views'), 3000000000);
+});
+
+test('parseChannelHtml handles window["ytInitialData"] and </script> inside JSON strings', () => {
+  const html = `<!doctype html><html><body><script>
+window["ytInitialData"] = {"metadata":{"channelMetadataRenderer":{"title":"Safe </script> Title"}},"contents":[{"lockupViewModel":{"contentId":"abc12345678","metadata":{"lockupMetadataViewModel":{"title":{"content":"Video </script> One"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"1.5B views"}}]},{"metadataParts":[{"text":{"content":"1 hour ago"}}]}]}}}}}}]};
+</script></body></html>`;
+  const r = parseChannelHtml(html);
+  assert.strictEqual(r.channelTitle, 'Safe </script> Title');
+  assert.strictEqual(r.items.length, 1);
+  assert.strictEqual(r.items[0].id, 'abc12345678');
+  assert.strictEqual(r.items[0].title, 'Video </script> One');
+  assert.strictEqual(r.items[0].views, 1500000000);
+});
