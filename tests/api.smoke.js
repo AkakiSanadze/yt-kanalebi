@@ -16,12 +16,13 @@ const srv = http.createServer((req, res) => {
   handler({ method: 'GET', url: '/?url=' + encodeURIComponent(q) }, res);
 });
 
-srv.listen(3011, async () => {
+srv.listen(0, '127.0.0.1', async () => {
+  const port = srv.address().port;
   let failed = 0;
   for (const [input, expected] of cases) {
     const started = Date.now();
     const [code, body] = await new Promise((resolve) => {
-      http.get('http://127.0.0.1:3011/?url=' + encodeURIComponent(input), (r) => {
+      http.get(`http://127.0.0.1:${port}/?url=` + encodeURIComponent(input), (r) => {
         let b = '';
         r.on('data', (d) => (b += d));
         r.on('end', () => resolve([r.statusCode, b]));

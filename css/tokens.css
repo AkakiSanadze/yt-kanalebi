@@ -13,8 +13,7 @@
   --band-text:#fbf7ee;
   --shadow:4px 4px 0 var(--border);
   --shadow-sm:2px 2px 0 var(--border);
-  --radius:0px;
-  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:36px; --s7:56px;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s7:56px;
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Georgian', 'Helvetica Neue', Arial, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', emoji, sans-serif;
   --font-disp: 'Noto Sans Georgian', system-ui, 'Segoe UI', Roboto, sans-serif;
 }

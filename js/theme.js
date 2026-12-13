@@ -1,5 +1,6 @@
 const KEY = 'ytk.theme';
 const mq = matchMedia('(prefers-color-scheme: dark)');
+const VALID = new Set(['system', 'dark', 'light']);
 const BTN = () => document.getElementById('theme-toggle');
 
 const COLORS = { dark: '#080706', light: '#fbf7ee' };
@@ -9,7 +10,8 @@ function syncMeta(effective) {
   if (meta) meta.setAttribute('content', COLORS[effective] || COLORS.light);
 }
 
-function apply(mode) {
+function apply(rawMode) {
+  const mode = VALID.has(rawMode) ? rawMode : 'system';
   const effective = mode === 'system' ? (mq.matches ? 'dark' : 'light') : mode;
   document.documentElement.dataset.theme = effective;
   document.documentElement.dataset.themeMode = mode;

@@ -1,23 +1,24 @@
-const CACHE = 'ytk-v7';
+const CACHE = 'ytk-v8';
 const SHELL = [
-  './',
-  'index.html',
-  'css/tokens.css',
-  'css/style.css',
-  'js/theme.js',
-  'js/store.js',
-  'js/helpers.js',
-  'js/app.js',
-  'favicon/icon.svg',
-  'favicon/icon-192.png',
-  'manifest.json',
-  'offline.html'
+  '/',
+  '/index.html',
+  '/css/tokens.css',
+  '/css/style.css',
+  '/js/theme.js',
+  '/js/store.js',
+  '/js/helpers.js',
+  '/js/app.js',
+  '/favicon/icon.svg',
+  '/favicon/icon-192.png',
+  '/manifest.json',
+  '/offline.html'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await cache.addAll(SHELL);
+    // Resilient install: one failing asset must not abort the whole SW install.
+    await Promise.allSettled(SHELL.map((u) => cache.add(u)));
     self.skipWaiting();
   })());
 });
@@ -46,6 +47,6 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request).then((hit) => hit || (event.request.mode === 'navigate' ? caches.match('offline.html') : Response.error())))
+      .catch(() => caches.match(event.request).then((hit) => hit || (event.request.mode === 'navigate' ? caches.match('/offline.html') : Response.error())))
   );
 });
