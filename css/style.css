@@ -50,8 +50,9 @@ button,input{font:inherit}
 .add{background:var(--primary);border-bottom:3px solid var(--border)}
 .add-in{display:flex}
 .add input{
-  flex:1;min-width:0;background:var(--surface);border:3px solid var(--border);border-right:0;
-  color:var(--text);padding:11px 12px;font-size:.9rem;
+  flex:1;min-width:0;background:var(--surface);border:3px solid var(--border);border-right:0;border-radius:0;
+  color:var(--text);padding:10px 12px;font-size:16px;
+  -webkit-appearance:none;appearance:none;
 }
 .add input::placeholder,.filters input::placeholder{color:var(--text-muted);opacity:.9}
 .add input:focus-visible{outline-offset:-4px}
@@ -81,7 +82,7 @@ button,input{font:inherit}
 .filters{display:flex;gap:var(--s4);align-items:center;flex-wrap:wrap;border-top:3px solid var(--border);padding-top:var(--s3);font-size:.8rem;font-weight:800}
 .filters label{display:flex;gap:6px;align-items:center;cursor:pointer;min-height:32px}
 .filters input[type="checkbox"]{width:18px;height:18px}
-.filters input[type="search"]{border:2px solid var(--border);background:var(--bg);color:var(--text);padding:4px 8px;width:150px;font-size:.8rem}
+.filters input[type="search"]{border:2px solid var(--border);border-radius:0;background:var(--bg);color:var(--text);padding:4px 8px;flex:1 1 150px;max-width:180px;min-width:0;font-size:16px;-webkit-appearance:none;appearance:none}
 .filters .big{font-size:clamp(1.05rem,3vw,1.4rem);font-weight:800;margin-left:auto;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 
 .grid{list-style:none;margin:0;padding:0;display:grid;gap:var(--s4) var(--s3)}

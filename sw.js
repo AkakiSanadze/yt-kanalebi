@@ -1,4 +1,4 @@
-const CACHE = 'ytk-v8';
+const CACHE = 'ytk-v9';
 const SHELL = [
   '/',
   '/index.html',
@@ -9,6 +9,8 @@ const SHELL = [
   '/js/helpers.js',
   '/js/app.js',
   '/favicon/icon.svg',
+  '/favicon/favicon-32x32.png',
+  '/favicon/apple-touch-icon.png',
   '/favicon/icon-192.png',
   '/manifest.json',
   '/offline.html'
@@ -43,7 +45,8 @@ self.addEventListener('fetch', (event) => {
       .then((response) => {
         if (response.ok) {
           const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+          // waitUntil keeps the worker alive until the cache write finishes.
+          event.waitUntil(caches.open(CACHE).then((cache) => cache.put(event.request, copy)));
         }
         return response;
       })

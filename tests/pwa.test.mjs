@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+
+// Minimal CSS splitter: good enough for this project's flat, comment-free rules.
+function cssBlocks(css) {
+  const src = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const blocks = [];
+  for (const chunk of src.split('}')) {
+    const i = chunk.indexOf('{');
+    if (i === -1) continue;
+    blocks.push({ selector: chunk.slice(0, i).trim(), body: chunk.slice(i + 1) });
+  }
+  return blocks;
+}
+
+function toPx(token) {
+  const m = String(token).trim().match(/^([\d.]+)(px|rem)$/i);
+  if (!m) return NaN;
+  return m[2].toLowerCase() === 'rem' ? Number(m[1]) * 16 : Number(m[1]);
+}
+
+// Accepts `16px`, `1rem`, and `max(16px, .9rem)`.
+function fontSizePx(value) {
+  const v = String(value).trim().toLowerCase();
+  const max = v.match(/^max\(([^,]+),([^)]+)\)$/);
+  if (max) return Math.max(toPx(max[1]), toPx(max[2]));
+  return toPx(v);
+}
+
+const FIELD_SELECTOR = /(^|[\s,>])(input|textarea|select)\b/;
+
+test('no form field renders below 16px (iOS auto-zoom guard)', () => {
+  const offenders = [];
+  for (const { selector, body } of cssBlocks(read('css/style.css'))) {
+    if (!FIELD_SELECTOR.test(selector)) continue;
+    const m = body.match(/font-size:\s*([^;}]+)/);
+    if (!m) continue;
+    const px = fontSizePx(m[1]);
+    assert.ok(Number.isFinite(px), `unparseable font-size "${m[1].trim()}" in "${selector}"`);
+    if (px < 16) offenders.push(`${selector} -> ${m[1].trim()} (${px}px)`);
+  }
+  assert.deepEqual(offenders, []);
+});
+
+test('add field and search field declare an explicit >=16px font-size', () => {
+  const blocks = cssBlocks(read('css/style.css'));
+  const declared = (re) => blocks.some(({ selector, body }) => {
+    if (!re.test(selector)) return false;
+    const m = body.match(/font-size:\s*([^;}]+)/);
+    return !!m && fontSizePx(m[1]) >= 16;
+  });
+  assert.ok(declared(/(^|[\s,>])\.add\s+input\b/), 'no >=16px rule for .add input');
+  assert.ok(declared(/(^|[\s,>])\.filters\s+input\[type="search"\]/), 'no >=16px rule for .filters input[type="search"]');
+});
+
+test('index.html carries the iOS home-screen meta tags and keeps pinch zoom', () => {
+  const html = read('index.html');
+  const map = new Map(
+    [...html.matchAll(/<meta\s+name="([^"]+)"\s+content="([^"]*)"\s*>/g)].map((m) => [m[1], m[2]])
+  );
+  assert.equal(map.get('mobile-web-app-capable'), 'yes');
+  assert.equal(map.get('apple-mobile-web-app-capable'), 'yes');
+  assert.equal(map.get('apple-mobile-web-app-title'), 'არხები');
+  assert.equal(map.get('apple-mobile-web-app-status-bar-style'), 'black');
+  assert.match(html, /<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">/);
+  assert.doesNotMatch(html, /user-scalable|maximum-scale/, 'pinch zoom must stay enabled');
+});
+
+test('manifest is installable and matches the light theme', () => {
+  const m = JSON.parse(read('manifest.json'));
+  assert.equal(m.display, 'standalone');
+  assert.equal(m.id, 'yt-kanalebi');
+  assert.equal(m.theme_color, '#fbf7ee');
+  assert.equal(m.background_color, '#fbf7ee');
+  assert.ok(m.icons.some((i) => i.sizes === '192x192'));
+  assert.ok(m.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'));
+});
+
+test('service worker precaches every local asset index.html references', () => {
+  const html = read('index.html');
+  const sw = read('sw.js');
+  const refs = [...html.matchAll(/(?:href|src)="([^"#?]+)"/g)]
+    .map((m) => m[1])
+    .filter((u) => !/^(https?:|data:|\/\/)/.test(u));
+  const missing = refs.filter((u) => !sw.includes(`'/${u.replace(/^\.\//, '')}'`));
+  assert.equal(missing.length, 0, `not precached by sw.js: ${missing.join(', ')}`);
+});
+
+test('service worker cache name is ytk-v9', () => {
+  const m = read('sw.js').match(/^const CACHE = '([^']+)';$/m);
+  assert.equal(m && m[1], 'ytk-v9');
+});
+
+test('style.css disables browser chrome on touch devices', () => {
+  const css = read('css/style.css');
+  for (const decl of [
+    '-webkit-tap-highlight-color:transparent',
+    '-webkit-touch-callout:none',
+    '-webkit-user-select:none',
+    'touch-action:manipulation',
+    'overscroll-behavior-y:none'
+  ]) {
+    assert.ok(css.includes(decl), `missing ${decl}`);
+  }
+});

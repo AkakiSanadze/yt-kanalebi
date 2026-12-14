@@ -6,6 +6,10 @@
 <title>ჩემი არხები</title>
 <meta name="description" content="პირადი YouTube დაფა — მხოლოდ შენ მიერ არჩეული არხების ახალი ვიდეოები, ერთ სივრცეში.">
 <meta name="theme-color" content="#fbf7ee">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="არხები">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="favicon/icon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon/favicon-32x32.png" sizes="32x32">
@@ -37,10 +41,10 @@
   </div>
 </header>
 
-<form id="add-form" class="add">
+<form id="add-form" class="add" novalidate>
   <div class="add-in">
     <label class="sr" for="add-input">არხის ლინკი ან @handle</label>
-    <input id="add-input" name="url" autocomplete="off" spellcheck="false" placeholder="არხი, @handle ან ლინკი" required>
+    <input id="add-input" name="url" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="არხი, @handle ან ლინკი" required>
     <button class="btn" type="submit">დამატება →</button>
   </div>
 </form>
@@ -52,7 +56,7 @@
     <div class="filters">
       <label><input type="checkbox" id="only-new"> მხოლოდ ახალი</label>
       <label class="sr" for="search">ძებნა</label>
-      <input id="search" type="search" placeholder="ძებნა სათაურით">
+      <input id="search" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="ძებნა სათაურით">
       <button id="mark-all" class="btn tiny" type="button">ყველა ნანახად</button>
       <span class="big" id="count">0 ვიდეო</span>
     </div>
