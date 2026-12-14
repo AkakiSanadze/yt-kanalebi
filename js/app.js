@@ -59,7 +59,7 @@ function setStatus(msg, kind, actions = []) {
 }
 
 async function api(input) {
-  const res = await fetch(`/api/feed?url=${encodeURIComponent(input)}`, { signal: AbortSignal.timeout(20000) });
+  const res = await fetch(`/api/feed?url=${encodeURIComponent(input)}`, { signal: H.timeoutSignal(20000) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'REQUEST_FAILED');
   return data;
@@ -281,7 +281,7 @@ async function addChannel(raw) {
     render();
     toast(`დამატებულია: ${data.channel.title || data.channel.id}`);
   } catch (error) {
-    const reason = error && error.name === 'TimeoutError' ? 'UPSTREAM_TIMEOUT' : error.message;
+    const reason = error && (error.name === 'TimeoutError' || error.name === 'AbortError') ? 'UPSTREAM_TIMEOUT' : error.message;
     const map = {
       CHANNEL_NOT_FOUND: 'არხი ვერ მოიძებნა — შეამოწმე ლინკი.',
       BAD_HOST: 'მხოლოდ youtube.com ლინკები.',

@@ -1,5 +1,20 @@
 import * as S from './store.js';
 
+// AbortSignal.timeout() is missing on iOS Safari < 16; fall back to a controller
+// so add/refresh keep working on older iPhones instead of throwing.
+export function timeoutSignal(ms) {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    return AbortSignal.timeout(ms);
+  }
+  const controller = new AbortController();
+  setTimeout(() => {
+    const err = new Error('timeout');
+    err.name = 'TimeoutError';
+    controller.abort(err);
+  }, ms);
+  return controller.signal;
+}
+
 export function relTime(iso, nowMs = Date.now()) {
   if (!iso) return '';
   const ts = new Date(iso).getTime();

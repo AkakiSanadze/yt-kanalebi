@@ -53,3 +53,24 @@ test('snapshotSeenState and restoreSeenState cleanly undo markChannelSeen', () =
   assert.equal(S.isNew(s.channels[0], s.videos.UC1[0]), false);
   assert.equal(S.isNew(s.channels[0], s.videos.UC1[1]), true);
 });
+
+test('timeoutSignal uses AbortSignal.timeout when the browser has it', () => {
+  const sig = H.timeoutSignal(5000);
+  assert.ok(sig instanceof AbortSignal);
+  assert.equal(sig.aborted, false);
+});
+
+test('timeoutSignal falls back to AbortController when AbortSignal.timeout is missing', async () => {
+  const original = AbortSignal.timeout;
+  try {
+    AbortSignal.timeout = undefined;
+    const sig = H.timeoutSignal(30);
+    assert.ok(sig instanceof AbortSignal);
+    assert.equal(sig.aborted, false);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(sig.aborted, true);
+    assert.equal(sig.reason && sig.reason.name, 'TimeoutError');
+  } finally {
+    AbortSignal.timeout = original;
+  }
+});

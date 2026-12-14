@@ -163,3 +163,16 @@ button,input{font:inherit}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 @media(max-height:560px){.panel{max-height:76vh;overflow:auto}}
+
+/* App-like behaviour on touch devices: no tap flash, no long-press callout,
+   no text-selection magnifier, no double-tap zoom, no rubber-band overscroll.
+   Pinch zoom stays enabled on purpose (accessibility). */
+html,body{overscroll-behavior-y:none}
+body{
+  -webkit-tap-highlight-color:transparent;
+  -webkit-touch-callout:none;
+  -webkit-user-select:none;
+  user-select:none;
+  touch-action:manipulation;
+}
+input,textarea{-webkit-user-select:text;user-select:text}
