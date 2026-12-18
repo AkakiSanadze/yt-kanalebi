@@ -222,9 +222,12 @@ function renderVideos() {
         toast('კოპირება ვერ მოხდა — გახსენი ვიდეო და დააკოპირე იქიდან');
       }
     });
-    meta.append(copy);
 
-    body.append(meta);
+    // ღილაკები ცალკე ზოლში — ყოველთვის ერთ ხაზზე, meta-ს ტექსტს აღარ უზიარებს ადგილს
+    const acts = el('div', 'card-acts');
+    acts.append(mark, copy);
+
+    body.append(meta, acts);
     card.append(shot, body);
     list.append(card);
   });
