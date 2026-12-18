@@ -269,6 +269,14 @@ html[data-theme="light"] .shot .num{background:rgba(28,24,17,.78)}
   .filters .big{margin-left:auto}
   .pill-chans{display:none}
 }
+@media(max-width:660px){
+  /* ვიწრო ეკრანი: refresh მხოლოდ ხატურად — ბრენდი და badge ერთმანეთს აღარ ედება */
+  #refresh .btn-label{display:none}
+  #refresh{min-width:44px;padding:0 12px}
+  .topbar{gap:var(--s2);padding-left:var(--s4);padding-right:var(--s4)}
+  .brand-name{font-size:.9rem}
+  .top-tools{gap:6px}
+}
 @media(max-width:560px){
   .topbar{padding-left:var(--s4);padding-right:var(--s4)}
   .kicker{display:none}
