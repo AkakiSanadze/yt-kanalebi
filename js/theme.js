@@ -3,7 +3,7 @@ const mq = matchMedia('(prefers-color-scheme: dark)');
 const VALID = new Set(['system', 'dark', 'light']);
 const BTN = () => document.getElementById('theme-toggle');
 
-const COLORS = { dark: '#080706', light: '#fbf7ee' };
+const COLORS = { dark: '#131009', light: '#f4efe3' };
 
 function syncMeta(effective) {
   const meta = document.querySelector('meta[name="theme-color"]');

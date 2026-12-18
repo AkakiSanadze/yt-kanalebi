@@ -72,12 +72,12 @@ test('index.html carries the iOS home-screen meta tags and keeps pinch zoom', ()
   assert.doesNotMatch(html, /user-scalable|maximum-scale/, 'pinch zoom must stay enabled');
 });
 
-test('manifest is installable and matches the light theme', () => {
+test('manifest is installable and matches the dark theme', () => {
   const m = JSON.parse(read('manifest.json'));
   assert.equal(m.display, 'standalone');
   assert.equal(m.id, 'yt-kanalebi');
-  assert.equal(m.theme_color, '#fbf7ee');
-  assert.equal(m.background_color, '#fbf7ee');
+  assert.equal(m.theme_color, '#131009');
+  assert.equal(m.background_color, '#131009');
   assert.ok(m.icons.some((i) => i.sizes === '192x192'));
   assert.ok(m.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'));
 });
@@ -92,9 +92,9 @@ test('service worker precaches every local asset index.html references', () => {
   assert.equal(missing.length, 0, `not precached by sw.js: ${missing.join(', ')}`);
 });
 
-test('service worker cache name is ytk-v9', () => {
+test('service worker cache name is ytk-v10', () => {
   const m = read('sw.js').match(/^const CACHE = '([^']+)';$/m);
-  assert.equal(m && m[1], 'ytk-v9');
+  assert.equal(m && m[1], 'ytk-v10');
 });
 
 test('style.css disables browser chrome on touch devices', () => {

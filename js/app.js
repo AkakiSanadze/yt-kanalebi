@@ -9,6 +9,10 @@ let busy = false;
 // Incremented on import/reset so an in-flight refresh() never writes results
 // into a state object that has been replaced underneath it.
 let stateEpoch = 0;
+// Entrance animation (.enter on the grid) plays only on the first paint and
+// again after import/reset — not on every re-render (mark/search clicks).
+let enterNext = true;
+function replayEnter() { enterNext = true; }
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -125,6 +129,8 @@ function resetFilters() {
 function renderVideos() {
   const list = $('#videos');
   list.textContent = '';
+  list.classList.toggle('enter', enterNext);
+  if (enterNext) enterNext = false;
   const rows = H.filterRows(state);
   $('#count').textContent = `${rows.length} ვიდეო`;
 
@@ -187,7 +193,7 @@ function renderVideos() {
       render();
     });
     meta.append(mark);
-    const copy = el('button', 'copy', '🔗 ლინკი');
+    const copy = el('button', 'copy', 'ლინკი');
     copy.type = 'button';
     copy.title = 'YouTube-ლინკის კოპირება';
     copy.addEventListener('click', async () => {
@@ -278,6 +284,7 @@ async function addChannel(raw) {
     persist();
     input.value = '';
     setStatus('');
+    replayEnter();
     render();
     toast(`დამატებულია: ${data.channel.title || data.channel.id}`);
   } catch (error) {
@@ -457,6 +464,7 @@ $('#import').addEventListener('change', async (event) => {
     state.settings.channel = 'all';
     state.settings.q = '';
     persist();
+    replayEnter();
     render();
     toast(before ? `იმპორტი: ${state.channels.length} არხი` : `დამატებულია ${state.channels.length} არხი`);
     await refresh(true);
@@ -472,6 +480,7 @@ $('#reset').addEventListener('click', () => {
   stateEpoch++;
   S.clear();
   state = S.load();
+  replayEnter();
   render();
   toast('გასუფთავებულია');
 });
