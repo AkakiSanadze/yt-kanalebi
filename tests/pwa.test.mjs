@@ -92,9 +92,9 @@ test('service worker precaches every local asset index.html references', () => {
   assert.equal(missing.length, 0, `not precached by sw.js: ${missing.join(', ')}`);
 });
 
-test('service worker cache name is ytk-v10', () => {
+test('service worker cache name is ytk-v11', () => {
   const m = read('sw.js').match(/^const CACHE = '([^']+)';$/m);
-  assert.equal(m && m[1], 'ytk-v10');
+  assert.equal(m && m[1], 'ytk-v11');
 });
 
 test('style.css disables browser chrome on touch devices', () => {

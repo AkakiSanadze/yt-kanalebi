@@ -171,6 +171,7 @@ html[data-theme="light"] .shot .num{background:rgba(28,24,17,.78)}
 .card h2 a{text-decoration:none}
 .card h2 a:hover{color:var(--accent-text)}
 .meta{margin:auto 0 0;padding-top:var(--s2);font-size:.75rem;font-weight:600;color:var(--text-muted);display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap}
+.meta .sep{color:var(--text-dim)}
 .mark,.copy{
   display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;
   background:none;border:1px solid var(--line-strong);color:var(--text);padding:6px 12px;border-radius:var(--radius-sm);

@@ -179,6 +179,7 @@ function renderVideos() {
 
     const meta = el('p', 'meta');
     meta.append(el('span', null, H.relTime(video.published)));
+    meta.append(el('span', 'sep', '·'));
     meta.append(el('span', null, `${(Number(video.views) || 0).toLocaleString('ka-GE')} ნახვა`));
     const mark = el('button', 'mark', isNew ? 'ვნახე' : '✓ ნანახია');
     mark.type = 'button';
