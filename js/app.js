@@ -134,6 +134,20 @@ function renderVideos() {
   const rows = H.filterRows(state);
   $('#count').textContent = `${rows.length} ვიდეო`;
 
+  // Skeleton tiles while the first batch of data is in flight (fresh add / import).
+  if (!rows.length && (busy || adding)) {
+    for (let i = 0; i < 6; i++) {
+      const sk = el('li', 'card skeleton');
+      sk.setAttribute('aria-hidden', 'true');
+      const shot = el('div', 'shot');
+      const body = el('div', 'card-body');
+      body.append(el('div', 'bar bar-ch'), el('div', 'bar bar-t1'), el('div', 'bar bar-t2'), el('div', 'bar bar-meta'));
+      sk.append(shot, body);
+      list.append(sk);
+    }
+    return;
+  }
+
   rows.forEach(({ channel, video }, index) => {
     const isNew = S.isNew(channel, video);
     const card = el('li', `card${isNew ? ' is-new' : ''}`);
@@ -145,7 +159,10 @@ function renderVideos() {
     shot.rel = 'noopener noreferrer';
     shot.append(el('span', 'num', String(index + 1).padStart(2, '0')));
     const img = new Image();
-    img.src = video.thumb || S.THUMB(video.id);
+    // Featured card on wide screens: try the hi-res thumbnail for a sharp hero.
+    img.src = (index === 0 && matchMedia('(min-width:920px)').matches)
+      ? `https://i.ytimg.com/vi/${video.id}/maxresdefault.jpg`
+      : (video.thumb || S.THUMB(video.id));
     img.alt = '';
     img.loading = index < 6 ? 'eager' : 'lazy';
     img.decoding = 'async';
@@ -273,6 +290,7 @@ async function addChannel(raw) {
   submitBtn.disabled = true;
   submitBtn.setAttribute('aria-busy', 'true');
   setStatus('არხი მოწმდება…');
+  renderVideos(); // show skeleton tiles while the request is in flight
   try {
     const data = await api(raw);
     if (!S.addChannel(state, data.channel)) {
@@ -321,6 +339,7 @@ async function refresh(force) {
   refreshBtn.disabled = true;
   refreshBtn.setAttribute('aria-busy', 'true');
   setStatus('იტვირთება…');
+  renderVideos(); // skeleton tiles if there is nothing to show yet
   const failures = [];
   const queue = [...state.channels];
   const worker = async () => {
@@ -500,6 +519,17 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'KeyR' || event.key.toLowerCase() === 'r') { refresh(true); return; }
   if ((event.code === 'KeyM' || event.key.toLowerCase() === 'm') && S.unread(state, state.settings.channel) > 0) {
     markAllSeen();
+    return;
+  }
+  const navKey = event.key.toLowerCase();
+  if (navKey === 'j' || navKey === 'k') {
+    const links = [...document.querySelectorAll('#videos .card:not(.skeleton) h2 a')];
+    if (!links.length) return;
+    const current = links.indexOf(document.activeElement);
+    let next = navKey === 'j' ? (current < 0 ? 0 : current + 1) : (current < 0 ? links.length - 1 : current - 1);
+    next = Math.max(0, Math.min(links.length - 1, next));
+    event.preventDefault();
+    links[next].focus({ preventScroll: false });
   }
 });
 
