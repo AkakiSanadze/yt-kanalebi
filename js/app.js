@@ -84,7 +84,7 @@ function renderChannels() {
   all.addEventListener('click', () => {
     state.settings.channel = 'all';
     persist();
-    render();
+    render(true);
   });
   nav.append(all);
 
@@ -101,7 +101,7 @@ function renderChannels() {
     select.addEventListener('click', () => {
       state.settings.channel = state.settings.channel === channel.id ? 'all' : channel.id;
       persist();
-      render();
+      render(true);
     });
     const remove = el('button', 'x', '✕');
     remove.type = 'button';
@@ -112,7 +112,7 @@ function renderChannels() {
       if (!confirm(`წავშალო „${channel.title}“?`)) return;
       S.removeChannel(state, channel.id);
       persist();
-      render();
+      render(true);
       toast('არხი წაშლილია');
     });
     chip.append(select, remove);
@@ -128,7 +128,7 @@ function resetFilters() {
   state.settings.q = '';
   state.settings.channel = 'all';
   persist();
-  render();
+  render(true);
 }
 
 function makeMoreRow(remaining) {
@@ -210,7 +210,7 @@ function buildCard(channel, video, index) {
   chBtn.addEventListener('click', () => {
     state.settings.channel = state.settings.channel === channel.id ? 'all' : channel.id;
     persist();
-    render();
+    render(true);
   });
   chLine.append(chBtn);
   body.append(chLine);
@@ -322,10 +322,10 @@ function captureFocus() {
   return null;
 }
 
-function render() {
+function render(resetPaging = false) {
   const focusTarget = captureFocus();
   renderChannels();
-  renderVideos();
+  renderVideos(resetPaging);
   const count = S.unread(state);
   const badge = $('#unread');
   badge.hidden = !count;
@@ -369,7 +369,7 @@ async function addChannel(raw) {
     input.value = '';
     setStatus('');
     replayEnter();
-    render();
+    render(true);
     toast(`დამატებულია: ${data.channel.title || data.channel.id}`);
   } catch (error) {
     const reason = error && (error.name === 'TimeoutError' || error.name === 'AbortError') ? 'UPSTREAM_TIMEOUT' : error.message;
@@ -478,7 +478,7 @@ $('#mark-all').addEventListener('click', markAllSeen);
 function setOnlyNew(value) {
   state.settings.onlyNew = value;
   persist();
-  render();
+  render(true);
 }
 
 $('#only-new').addEventListener('change', (event) => setOnlyNew(event.target.checked));
@@ -488,7 +488,7 @@ $('#search').addEventListener('input', (event) => {
   state.settings.q = event.target.value;
   clearTimeout(qPersist);
   qPersist = setTimeout(persist, 500);
-  renderVideos();
+  renderVideos(true);
 });
 
 function closePanel(restoreFocus = false) {
@@ -550,7 +550,7 @@ $('#import').addEventListener('change', async (event) => {
     state.settings.q = '';
     persist();
     replayEnter();
-    render();
+    render(true);
     toast(before ? `იმპორტი: ${state.channels.length} არხი` : `დამატებულია ${state.channels.length} არხი`);
     await refresh(true);
   } catch (_) {
@@ -566,7 +566,7 @@ $('#reset').addEventListener('click', () => {
   S.clear();
   state = S.load();
   replayEnter();
-  render();
+  render(true);
   toast('გასუფთავებულია');
 });
 
