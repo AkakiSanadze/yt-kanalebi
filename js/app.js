@@ -126,6 +126,90 @@ function resetFilters() {
   render();
 }
 
+function buildCard(channel, video, index) {
+  const isNew = S.isNew(channel, video);
+  const card = el('li', `card${isNew ? ' is-new' : ''}`);
+  const watch = `https://www.youtube.com/watch?v=${video.id}`;
+
+  const shot = el('a', 'shot');
+  shot.href = watch;
+  shot.target = '_blank';
+  shot.rel = 'noopener noreferrer';
+  shot.append(el('span', 'num', String(index + 1).padStart(2, '0')));
+  const img = new Image();
+  // Featured card on wide screens: try the hi-res thumbnail for a sharp hero.
+  img.src = (index === 0 && matchMedia('(min-width:920px)').matches)
+    ? `https://i.ytimg.com/vi/${video.id}/maxresdefault.jpg`
+    : (video.thumb || S.THUMB(video.id));
+  img.alt = '';
+  img.loading = index < 6 ? 'eager' : 'lazy';
+  img.decoding = 'async';
+  img.width = 320;
+  img.height = 180;
+  img.addEventListener('error', () => {
+    const fb = S.THUMB(video.id);
+    if (img.src !== fb) img.src = fb;
+  }, { once: true });
+  shot.append(img);
+
+  const body = el('div', 'card-body');
+  const chLine = el('p', 'ch');
+  const chBtn = el('button', 'ch-btn', channel.title);
+  chBtn.type = 'button';
+  chBtn.title = state.settings.channel === channel.id ? 'ყველა არხის ჩვენება' : `გაფილტვრა: ${channel.title}`;
+  chBtn.addEventListener('click', () => {
+    state.settings.channel = state.settings.channel === channel.id ? 'all' : channel.id;
+    persist();
+    render();
+  });
+  chLine.append(chBtn);
+  body.append(chLine);
+  const heading = el('h2');
+  const link = el('a', null, video.title);
+  link.href = watch;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  heading.append(link);
+  body.append(heading);
+
+  const meta = el('p', 'meta');
+  meta.append(el('span', null, H.relTime(video.published)));
+  meta.append(el('span', 'sep', '·'));
+  meta.append(el('span', null, `${(Number(video.views) || 0).toLocaleString('ka-GE')} ნახვა`));
+  const mark = el('button', 'mark', isNew ? 'ვნახე' : '✓ ნანახია');
+  mark.type = 'button';
+  mark.dataset.seen = isNew ? '0' : '1';
+  mark.dataset.channelId = channel.id;
+  mark.dataset.videoId = video.id;
+  mark.setAttribute('aria-pressed', String(!isNew));
+  mark.title = isNew ? 'ნანახად მონიშვნა' : 'ნანახიდან მოხსნა';
+  mark.addEventListener('click', () => {
+    S.toggleSeen(state, channel.id, video.id);
+    persist();
+    render();
+  });
+  meta.append(mark);
+  const copy = el('button', 'copy', 'ლინკი');
+  copy.type = 'button';
+  copy.title = 'YouTube-ლინკის კოპირება';
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(watch);
+      toast('ლინკი დაკოპირებულია');
+    } catch (_) {
+      toast('კოპირება ვერ მოხდა — გახსენი ვიდეო და დააკოპირე იქიდან');
+    }
+  });
+
+  // ღილაკები ცალკე ზოლში — ყოველთვის ერთ ხაზზე, meta-ს ტექსტს აღარ უზიარებს ადგილს
+  const acts = el('div', 'card-acts');
+  acts.append(mark, copy);
+
+  body.append(meta, acts);
+  card.append(shot, body);
+  return card;
+}
+
 function renderVideos() {
   const list = $('#videos');
   list.textContent = '';
@@ -149,87 +233,7 @@ function renderVideos() {
   }
 
   rows.forEach(({ channel, video }, index) => {
-    const isNew = S.isNew(channel, video);
-    const card = el('li', `card${isNew ? ' is-new' : ''}`);
-    const watch = `https://www.youtube.com/watch?v=${video.id}`;
-
-    const shot = el('a', 'shot');
-    shot.href = watch;
-    shot.target = '_blank';
-    shot.rel = 'noopener noreferrer';
-    shot.append(el('span', 'num', String(index + 1).padStart(2, '0')));
-    const img = new Image();
-    // Featured card on wide screens: try the hi-res thumbnail for a sharp hero.
-    img.src = (index === 0 && matchMedia('(min-width:920px)').matches)
-      ? `https://i.ytimg.com/vi/${video.id}/maxresdefault.jpg`
-      : (video.thumb || S.THUMB(video.id));
-    img.alt = '';
-    img.loading = index < 6 ? 'eager' : 'lazy';
-    img.decoding = 'async';
-    img.width = 320;
-    img.height = 180;
-    img.addEventListener('error', () => {
-      const fb = S.THUMB(video.id);
-      if (img.src !== fb) img.src = fb;
-    }, { once: true });
-    shot.append(img);
-
-    const body = el('div', 'card-body');
-    const chLine = el('p', 'ch');
-    const chBtn = el('button', 'ch-btn', channel.title);
-    chBtn.type = 'button';
-    chBtn.title = state.settings.channel === channel.id ? 'ყველა არხის ჩვენება' : `გაფილტვრა: ${channel.title}`;
-    chBtn.addEventListener('click', () => {
-      state.settings.channel = state.settings.channel === channel.id ? 'all' : channel.id;
-      persist();
-      render();
-    });
-    chLine.append(chBtn);
-    body.append(chLine);
-    const heading = el('h2');
-    const link = el('a', null, video.title);
-    link.href = watch;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    heading.append(link);
-    body.append(heading);
-
-    const meta = el('p', 'meta');
-    meta.append(el('span', null, H.relTime(video.published)));
-    meta.append(el('span', 'sep', '·'));
-    meta.append(el('span', null, `${(Number(video.views) || 0).toLocaleString('ka-GE')} ნახვა`));
-    const mark = el('button', 'mark', isNew ? 'ვნახე' : '✓ ნანახია');
-    mark.type = 'button';
-    mark.dataset.seen = isNew ? '0' : '1';
-    mark.dataset.channelId = channel.id;
-    mark.dataset.videoId = video.id;
-    mark.setAttribute('aria-pressed', String(!isNew));
-    mark.title = isNew ? 'ნანახად მონიშვნა' : 'ნანახიდან მოხსნა';
-    mark.addEventListener('click', () => {
-      S.toggleSeen(state, channel.id, video.id);
-      persist();
-      render();
-    });
-    meta.append(mark);
-    const copy = el('button', 'copy', 'ლინკი');
-    copy.type = 'button';
-    copy.title = 'YouTube-ლინკის კოპირება';
-    copy.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(watch);
-        toast('ლინკი დაკოპირებულია');
-      } catch (_) {
-        toast('კოპირება ვერ მოხდა — გახსენი ვიდეო და დააკოპირე იქიდან');
-      }
-    });
-
-    // ღილაკები ცალკე ზოლში — ყოველთვის ერთ ხაზზე, meta-ს ტექსტს აღარ უზიარებს ადგილს
-    const acts = el('div', 'card-acts');
-    acts.append(mark, copy);
-
-    body.append(meta, acts);
-    card.append(shot, body);
-    list.append(card);
+    list.append(buildCard(channel, video, index));
   });
 
   if (!rows.length) {
