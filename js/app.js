@@ -6,6 +6,7 @@ const TTL = 10 * 60 * 1000;
 
 let state = S.load();
 let busy = false;
+let refreshProgress = '';
 // Current paged render window. Filter changes reset it to PAGE_SIZE so even a
 // 100+ channel library never builds thousands of cards at once.
 let shownCount = H.PAGE_SIZE;
@@ -75,6 +76,13 @@ async function api(input) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'REQUEST_FAILED');
   return data;
+}
+
+async function apiBatch(ids) {
+  const res = await fetch(`/api/feeds?ids=${encodeURIComponent(ids.join(','))}`, { signal: H.timeoutSignal(30000) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'REQUEST_FAILED');
+  return data.results || {};
 }
 
 function renderChannels() {
@@ -306,7 +314,7 @@ function renderVideos(resetPaging = false) {
       setStatus(msg, 'empty', [{ label: 'ფილტრების გასუფთავება', onClick: resetFilters }]);
     }
   } else {
-    setStatus(busy ? 'იტვირთება…' : '');
+    setStatus(busy ? (refreshProgress || 'იტვირთება…') : '');
   }
 }
 
@@ -396,53 +404,96 @@ async function addChannel(raw) {
   }
 }
 
-async function refresh(force) {
+async function refresh(force, retryIds = null) {
   if (busy || !state.channels.length) return;
   if (!force && state.settings.lastRefreshAt && Date.now() - new Date(state.settings.lastRefreshAt).getTime() < TTL) {
     return;
   }
+  const retrySet = retryIds && retryIds.size ? retryIds : null;
+  const targets = retrySet ? state.channels.filter((c) => retrySet.has(c.id)) : [...state.channels];
+  if (!targets.length) return;
+
   busy = true;
   const epoch = stateEpoch;
   const refreshBtn = $('#refresh');
   refreshBtn.disabled = true;
   refreshBtn.setAttribute('aria-busy', 'true');
-  setStatus('იტვირთება…');
+  refreshProgress = `მოწმდება 0/${targets.length}…`;
+  setStatus(refreshProgress);
   renderVideos(); // skeleton tiles if there is nothing to show yet
+
   const failures = [];
-  const queue = [...state.channels];
+  let failedIds = null;
+  let succeeded = 0;
+  let done = 0;
+  let renderTimer = null;
+  const queueRender = () => {
+    if (renderTimer) return;
+    renderTimer = setTimeout(() => {
+      renderTimer = null;
+      if (epoch === stateEpoch) render();
+    }, 120);
+  };
+  const markFailed = (channel) => {
+    failures.push(channel.title);
+    if (!failedIds) failedIds = new Set();
+    failedIds.add(channel.id);
+  };
+
+  // One serverless call resolves up to 10 channels in parallel, so 120
+  // channels take 12 requests (3 in flight) instead of 120 sequential calls.
+  const queue = H.chunk(targets.map((c) => c.id), 10);
   const worker = async () => {
     while (queue.length) {
-      const channel = queue.shift();
-      let data;
+      const ids = queue.shift();
+      let results = null;
       try {
-        // Query by channel id: always a direct UC… lookup, never a handle page.
-        data = await api(channel.id);
+        results = await apiBatch(ids);
       } catch (_) {
-        if (epoch === stateEpoch && state.channels.some((c) => c.id === channel.id)) failures.push(channel.title);
-        continue;
+        // whole batch failed: every id below is recorded as a failure
       }
       if (epoch !== stateEpoch) return;
-      if (!state.channels.some((c) => c.id === channel.id)) continue;
-      S.renameChannel(state, channel.id, data.channel.title);
-      S.addVideos(state, channel.id, data.items, { approximateDates: data.source === 'html' });
+      let changed = false;
+      for (const id of ids) {
+        const channel = state.channels.find((c) => c.id === id);
+        if (!channel) continue;
+        const result = results && results[id];
+        if (!result || !result.ok) {
+          markFailed(channel);
+          continue;
+        }
+        S.renameChannel(state, channel.id, result.channel && result.channel.title);
+        S.addVideos(state, channel.id, result.items, { approximateDates: result.source === 'html' });
+        succeeded++;
+        changed = true;
+      }
+      done += ids.length;
+      refreshProgress = `მოწმდება ${Math.min(done, targets.length)}/${targets.length}…`;
+      if (changed) persistSoon();
+      queueRender();
     }
   };
-  await Promise.all(Array.from({ length: Math.min(4, state.channels.length) }, worker));
-  refreshBtn.disabled = false;
-  refreshBtn.removeAttribute('aria-busy');
+
+  try {
+    await Promise.all(Array.from({ length: Math.min(3, queue.length) }, worker));
+  } finally {
+    if (renderTimer) clearTimeout(renderTimer);
+    refreshBtn.disabled = false;
+    refreshBtn.removeAttribute('aria-busy');
+    refreshProgress = '';
+    busy = false;
+  }
   if (epoch !== stateEpoch) {
     // state was replaced (import/reset) while we were in flight — do not touch it
-    busy = false;
     return;
   }
-  if (failures.length < state.channels.length) state.settings.lastRefreshAt = new Date().toISOString();
+  if (succeeded > 0 || failures.length === 0) state.settings.lastRefreshAt = new Date().toISOString();
   persistNow();
-  busy = false;
   render();
   if (failures.length) {
     toast(`ვერ ჩაიტვირთა: ${failures.slice(0, 3).join(', ')}${failures.length > 3 ? '…' : ''}`, {
       label: 'თავიდან ცდა',
-      onClick: () => refresh(true)
+      onClick: () => refresh(true, failedIds)
     });
   } else if (state.channels.length) {
     toast('განახლებულია');
