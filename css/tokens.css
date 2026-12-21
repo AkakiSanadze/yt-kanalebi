@@ -7,7 +7,7 @@
   --line-strong:#4a3f28;
   --text:#f3ecdd;
   --text-muted:#b3a892;
-  --text-dim:#8a7f6a;
+  --text-dim:#90856f;
   --accent:#f0a63c;
   --accent-ink:#1d1405;
   --accent-text:#f0a63c;
@@ -17,8 +17,16 @@
   --radius:14px;
   --radius-sm:10px;
   --shadow:0 14px 36px rgba(0,0,0,.4);
+  --header-h:64px;
+  --rail-w:296px;
+  --content-max:1440px;
+  --ease:cubic-bezier(.2,.7,.2,1);
   --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s8:56px;
   --font-sans: 'Noto Sans Georgian', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+}
+
+@media(max-width:980px){
+  :root{--header-h:56px}
 }
 
 html[data-theme="light"]{
@@ -30,7 +38,7 @@ html[data-theme="light"]{
   --line-strong:#bfb49a;
   --text:#1c1811;
   --text-muted:#6b6355;
-  --text-dim:#8a8172;
+  --text-dim:#696052;
   --accent:#e8930f;
   --accent-ink:#241703;
   --accent-text:#8f5a08;
