@@ -27,6 +27,14 @@ export function relTime(iso, nowMs = Date.now()) {
   return new Date(ts).toLocaleDateString('ka-GE');
 }
 
+export const PAGE_SIZE = 40;
+
+export function pageRows(rows, limit = PAGE_SIZE) {
+  const list = Array.isArray(rows) ? rows : [];
+  const take = Math.min(Math.max(0, Number(limit) || 0), list.length);
+  return { rows: list.slice(0, take), total: list.length, hasMore: take < list.length };
+}
+
 export function filterRows(state) {
   const query = state.settings.q.trim().toLowerCase();
   const matchChannel = state.settings.channel === 'all';

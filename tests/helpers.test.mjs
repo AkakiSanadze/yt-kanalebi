@@ -20,6 +20,18 @@ test('relTime formats seconds, hours, days without 60m or 24h overflow', () => {
   assert.equal(H.relTime('bad', now), '');
 });
 
+test('pageRows caps the render window and reports what remains', () => {
+  const rows = Array.from({ length: 120 }, (_, i) => ({ video: { id: 'v' + i } }));
+  const first = H.pageRows(rows, 40);
+  assert.equal(first.rows.length, 40);
+  assert.equal(first.total, 120);
+  assert.equal(first.hasMore, true);
+  const tail = H.pageRows(rows, 120);
+  assert.equal(tail.rows.length, 120);
+  assert.equal(tail.hasMore, false);
+  assert.deepEqual(H.pageRows(null, 40), { rows: [], total: 0, hasMore: false });
+});
+
 test('filterRows matches video title and channel title when channel=all', () => {
   const s = S.load();
   S.addChannel(s, { id: 'UC1', title: 'TechTalk' });
