@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const handler = require('../api/feed.js');
+const batchHandler = require('../api/feeds.js');
 const XML = fs.readFileSync(path.join(process.cwd(), 'tests', 'fixtures', 'feed.xml'), 'utf8');
 
 function mockRes() {
@@ -173,4 +174,58 @@ test('api/feed returns 504 when both RSS and HTML fallback time out', async () =
   });
   assert.equal(r.status, 504);
   assert.equal(r.json.error, 'UPSTREAM_TIMEOUT');
+});
+
+async function runBatch(req, fetchImpl) {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = fetchImpl;
+  const res = mockRes();
+  try {
+    await batchHandler(req, res);
+    return { status: res.status, headers: res.headers, json: JSON.parse(res.body) };
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+test('api/feeds rejects non-GET and malformed or oversized id lists', async () => {
+  const r1 = await runBatch({ method: 'POST', url: '/?ids=UC_x5XG1OV2P6uZZ5FSM9Ttw' }, () => { throw new Error('unexpected'); });
+  assert.equal(r1.status, 405);
+  assert.equal(r1.json.error, 'METHOD_NOT_ALLOWED');
+
+  for (const q of ['', 'ids=', 'ids=@handle', 'ids=' + Array.from({ length: 11 }, (_, i) => 'UC' + String(i).padStart(22, '0')).join(',')]) {
+    const r = await runBatch({ method: 'GET', url: '/?' + q }, () => { throw new Error('unexpected'); });
+    assert.equal(r.status, 400);
+    assert.equal(r.json.error, 'BAD_IDS');
+  }
+});
+
+test('api/feeds returns per-channel results and short cache when one channel fails', async () => {
+  const good = 'UC_x5XG1OV2P6uZZ5FSM9Ttw';
+  const bad = 'UC' + 'b'.repeat(22);
+  const r = await runBatch({ method: 'GET', url: `/?ids=${good},${bad}` }, async (url) => {
+    if (url.includes(good)) return { ok: true, status: 200, text: async () => XML };
+    return { ok: false, status: 503, text: async () => '' };
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.results[good].ok, true);
+  assert.equal(r.json.results[good].items.length, 2);
+  assert.equal(r.json.results[good].source, 'rss');
+  assert.equal(r.json.results[bad].ok, false);
+  assert.equal(r.json.results[bad].error, 'FEED_FAILED');
+  assert.match(r.headers['Cache-Control'], /s-maxage=60\b/);
+});
+
+test('api/feeds dedupes ids and uses the long cache when every channel succeeds', async () => {
+  const id = 'UC_x5XG1OV2P6uZZ5FSM9Ttw';
+  const calls = [];
+  const r = await runBatch({ method: 'GET', url: `/?ids=${id},${id}` }, async (url) => {
+    calls.push(url);
+    return { ok: true, status: 200, text: async () => XML };
+  });
+  assert.equal(r.status, 200);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(Object.keys(r.json.results), [id]);
+  assert.equal(r.json.results[id].ok, true);
+  assert.match(r.headers['Cache-Control'], /s-maxage=600/);
 });
