@@ -72,6 +72,13 @@ test('index.html carries the iOS home-screen meta tags and keeps pinch zoom', ()
   assert.doesNotMatch(html, /user-scalable|maximum-scale/, 'pinch zoom must stay enabled');
 });
 
+test('self-hosted Noto Sans Georgian fonts are bundled', () => {
+  for (const file of ['noto-sans-georgian-georgian.woff2', 'noto-sans-georgian-latin.woff2']) {
+    const info = fs.statSync(path.join(ROOT, 'assets/fonts', file));
+    assert.ok(info.size > 10000, `${file} missing or too small`);
+  }
+});
+
 test('manifest is installable and matches the dark theme', () => {
   const m = JSON.parse(read('manifest.json'));
   assert.equal(m.display, 'standalone');

@@ -4,6 +4,8 @@ const SHELL = [
   '/index.html',
   '/css/tokens.css',
   '/css/style.css',
+  '/assets/fonts/noto-sans-georgian-georgian.woff2',
+  '/assets/fonts/noto-sans-georgian-latin.woff2',
   '/js/theme.js',
   '/js/store.js',
   '/js/helpers.js',
