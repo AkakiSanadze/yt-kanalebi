@@ -26,9 +26,12 @@ function el(tag, cls, text) {
   return node;
 }
 
-function persist() {
+const persistDebounced = H.createDebouncer(() => {
   if (!S.save(state)) toast('მეხსიერება აივსო — წაშალე ძველი არხი ან გააკეთე ექსპორტი');
-}
+}, 300);
+function cancelPersist() { persistDebounced.cancel(); }
+function persistNow() { persistDebounced.now(); }
+function persistSoon() { persistDebounced.soon(); }
 
 function toast(msg, action) {
   const box = $('#toast');
@@ -83,7 +86,7 @@ function renderChannels() {
   all.setAttribute('aria-pressed', String(state.settings.channel === 'all'));
   all.addEventListener('click', () => {
     state.settings.channel = 'all';
-    persist();
+    persistSoon();
     render(true);
   });
   nav.append(all);
@@ -100,7 +103,7 @@ function renderChannels() {
     if (unread) select.append(el('span', 'n', String(unread)));
     select.addEventListener('click', () => {
       state.settings.channel = state.settings.channel === channel.id ? 'all' : channel.id;
-      persist();
+      persistSoon();
       render(true);
     });
     const remove = el('button', 'x', '✕');
@@ -111,7 +114,7 @@ function renderChannels() {
     remove.addEventListener('click', () => {
       if (!confirm(`წავშალო „${channel.title}“?`)) return;
       S.removeChannel(state, channel.id);
-      persist();
+      persistNow();
       render(true);
       toast('არხი წაშლილია');
     });
@@ -127,7 +130,7 @@ function resetFilters() {
   state.settings.onlyNew = false;
   state.settings.q = '';
   state.settings.channel = 'all';
-  persist();
+  persistSoon();
   render(true);
 }
 
@@ -209,7 +212,7 @@ function buildCard(channel, video, index) {
   chBtn.title = state.settings.channel === channel.id ? 'ყველა არხის ჩვენება' : `გაფილტვრა: ${channel.title}`;
   chBtn.addEventListener('click', () => {
     state.settings.channel = state.settings.channel === channel.id ? 'all' : channel.id;
-    persist();
+    persistSoon();
     render(true);
   });
   chLine.append(chBtn);
@@ -235,7 +238,7 @@ function buildCard(channel, video, index) {
   mark.title = isNew ? 'ნანახად მონიშვნა' : 'ნანახიდან მოხსნა';
   mark.addEventListener('click', () => {
     S.toggleSeen(state, channel.id, video.id);
-    persist();
+    persistSoon();
     render();
   });
   meta.append(mark);
@@ -365,7 +368,7 @@ async function addChannel(raw) {
       return;
     }
     S.addVideos(state, data.channel.id, data.items, { approximateDates: data.source === 'html' });
-    persist();
+    persistNow();
     input.value = '';
     setStatus('');
     replayEnter();
@@ -433,7 +436,7 @@ async function refresh(force) {
     return;
   }
   if (failures.length < state.channels.length) state.settings.lastRefreshAt = new Date().toISOString();
-  persist();
+  persistNow();
   busy = false;
   render();
   if (failures.length) {
@@ -460,13 +463,13 @@ function markAllSeen() {
   const snapshot = H.snapshotSeenState(state, ids);
   const now = new Date().toISOString();
   for (const id of ids) S.markChannelSeen(state, id, now);
-  persist();
+  persistSoon();
   render();
   toast(state.settings.channel === 'all' ? 'ყველა არხი ნანახად აღნიშნულია' : 'არხი ნანახად აღნიშნულია', {
     label: 'გაუქმება',
     onClick: () => {
       H.restoreSeenState(state, snapshot);
-      persist();
+      persistSoon();
       render();
       toast('მონიშვნა გაუქმებულია');
     }
@@ -477,17 +480,15 @@ $('#mark-all').addEventListener('click', markAllSeen);
 
 function setOnlyNew(value) {
   state.settings.onlyNew = value;
-  persist();
+  persistSoon();
   render(true);
 }
 
 $('#only-new').addEventListener('change', (event) => setOnlyNew(event.target.checked));
 
-let qPersist;
 $('#search').addEventListener('input', (event) => {
   state.settings.q = event.target.value;
-  clearTimeout(qPersist);
-  qPersist = setTimeout(persist, 500);
+  persistSoon();
   renderVideos(true);
 });
 
@@ -521,6 +522,7 @@ document.addEventListener('click', (event) => {
 });
 
 $('#export').addEventListener('click', () => {
+  persistNow();
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
   const link = el('a');
   const url = URL.createObjectURL(blob);
@@ -544,11 +546,12 @@ $('#import').addEventListener('change', async (event) => {
     if (!data || !Array.isArray(data.channels)) throw new Error('SHAPE');
     if (state.channels.length && !confirm('იმპორტი ჩაანაცვლებს არსებულ არხებს და ისტორიას. გავაგრძელო?')) return;
     const before = state.channels.length;
+    cancelPersist();
     stateEpoch++;
     state = S.importState(data, state.settings);
     state.settings.channel = 'all';
     state.settings.q = '';
-    persist();
+    persistNow();
     replayEnter();
     render(true);
     toast(before ? `იმპორტი: ${state.channels.length} არხი` : `დამატებულია ${state.channels.length} არხი`);
@@ -562,6 +565,7 @@ $('#import').addEventListener('change', async (event) => {
 
 $('#reset').addEventListener('click', () => {
   if (!confirm('ყველა არხი და ისტორია წაიშლება. დარწმუნებული ხარ?')) return;
+  cancelPersist();
   stateEpoch++;
   S.clear();
   state = S.load();
@@ -599,13 +603,16 @@ document.addEventListener('keydown', (event) => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) {
-    // Re-render even when the TTL hasn't expired so relative timestamps
-    // ("განახლდა: 5 წთ", video ages) don't sit stale for hours.
-    render();
-    refresh(false);
+  if (document.hidden) {
+    persistNow();
+    return;
   }
+  // Re-render even when the TTL hasn't expired so relative timestamps
+  // ("განახლდა: 5 წთ", video ages) don't sit stale for hours.
+  render();
+  refresh(false);
 });
+addEventListener('pagehide', persistNow);
 
 if ('serviceWorker' in navigator) {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
