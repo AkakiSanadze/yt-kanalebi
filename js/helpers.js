@@ -29,6 +29,30 @@ export function relTime(iso, nowMs = Date.now()) {
 
 export const PAGE_SIZE = 40;
 
+export function createDebouncer(fn, ms) {
+  let timer = null;
+  const cancel = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+  return {
+    soon() {
+      cancel();
+      timer = setTimeout(() => {
+        timer = null;
+        fn();
+      }, ms);
+    },
+    now() {
+      cancel();
+      fn();
+    },
+    cancel
+  };
+}
+
 export function pageRows(rows, limit = PAGE_SIZE) {
   const list = Array.isArray(rows) ? rows : [];
   const take = Math.min(Math.max(0, Number(limit) || 0), list.length);

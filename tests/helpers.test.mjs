@@ -20,6 +20,22 @@ test('relTime formats seconds, hours, days without 60m or 24h overflow', () => {
   assert.equal(H.relTime('bad', now), '');
 });
 
+test('createDebouncer coalesces calls and flushes immediately on now()', async () => {
+  const calls = [];
+  const debounced = H.createDebouncer(() => calls.push('save'), 20);
+  debounced.soon();
+  debounced.soon();
+  await new Promise((resolve) => setTimeout(resolve, 45));
+  assert.equal(calls.length, 1);
+  debounced.soon();
+  debounced.now();
+  assert.equal(calls.length, 2);
+  debounced.soon();
+  debounced.cancel();
+  await new Promise((resolve) => setTimeout(resolve, 45));
+  assert.equal(calls.length, 2);
+});
+
 test('pageRows caps the render window and reports what remains', () => {
   const rows = Array.from({ length: 120 }, (_, i) => ({ video: { id: 'v' + i } }));
   const first = H.pageRows(rows, 40);
