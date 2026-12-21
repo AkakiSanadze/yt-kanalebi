@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+
+test('view controls live in the feed toolbar, not under the channel list', () => {
+  const html = read('index.html');
+  const rail = html.match(/<aside class="rail"[\s\S]*?<\/aside>/)[0];
+  const toolbar = html.match(/<div class="toolbar"[\s\S]*?<\/div>\s*<noscript>/)[0];
+  assert.doesNotMatch(rail, /id="only-new"|id="search"|id="mark-all"/);
+  for (const id of ['only-new', 'search', 'mark-all']) {
+    assert.match(toolbar, new RegExp(`id="${id}"`));
+  }
+});
+
+test('dialogs and channel picker exist and topbar uses the icon sprite', () => {
+  const html = read('index.html');
+  assert.match(html, /<dialog id="add-dialog"/);
+  assert.match(html, /<dialog id="channel-dialog"/);
+  assert.match(html, /id="channel-picker-btn"/);
+  assert.match(html, /<symbol id="i-refresh"/);
+  assert.doesNotMatch(html, /🖥️|⚙️|↻|✕/);
+});
+
+test('desktop sidebar is viewport-bounded with its own scroll region', () => {
+  const css = read('css/style.css');
+  assert.match(css, /\.rail\{[^}]*max-height:calc\(100dvh/);
+  assert.match(css, /\.channel-list\{[^}]*overflow-y:auto/);
+  assert.match(css, /\.channel-scroll\{[^}]*position:relative/);
+});
+
+test('mobile hides the sidebar and uses the channel picker', () => {
+  const css = read('css/style.css');
+  const mobile = css.split('@media(max-width:980px){')[1] || '';
+  assert.match(mobile, /\.rail\{display:none\}/);
+  assert.match(mobile, /\.picker-btn\{display:inline-flex/);
+});

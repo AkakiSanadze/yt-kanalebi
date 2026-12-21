@@ -3,6 +3,8 @@ import * as H from './helpers.js';
 
 const $ = (sel) => document.querySelector(sel);
 const TTL = 10 * 60 * 1000;
+const addDialog = $('#add-dialog');
+const channelDialog = $('#channel-dialog');
 
 let state = S.load();
 let busy = false;
@@ -71,6 +73,13 @@ function setStatus(msg, kind, actions = []) {
   box.classList.toggle('empty', kind === 'empty');
 }
 
+function setAddError(msg) {
+  const box = $('#add-error');
+  box.textContent = msg || '';
+  box.hidden = !msg;
+  $('#add-input').setAttribute('aria-invalid', msg ? 'true' : 'false');
+}
+
 async function api(input) {
   const res = await fetch(`/api/feed?url=${encodeURIComponent(input)}`, { signal: H.timeoutSignal(20000) });
   const data = await res.json().catch(() => ({}));
@@ -85,56 +94,144 @@ async function apiBatch(ids) {
   return data.results || {};
 }
 
-function renderChannels() {
-  const nav = $('#channels');
-  nav.textContent = '';
-  const all = el('button', 'chip chip-all', 'ყველა');
-  all.type = 'button';
-  all.dataset.channelId = 'all';
-  all.setAttribute('aria-pressed', String(state.settings.channel === 'all'));
-  all.addEventListener('click', () => {
+let channelQuery = '';
+
+function unreadBadge(count) {
+  const badge = el('span', 'n', String(count));
+  badge.setAttribute('aria-label', `${count} ახალი`);
+  return badge;
+}
+
+function buildAllRow() {
+  const row = el('div', 'channel-row');
+  if (state.settings.channel === 'all') row.classList.add('is-active');
+  const select = el('button', 'channel-select');
+  select.type = 'button';
+  select.dataset.channelId = 'all';
+  select.setAttribute('aria-pressed', String(state.settings.channel === 'all'));
+  select.append(el('span', 'channel-name', 'ყველა'));
+  const unread = S.unread(state);
+  if (unread) select.append(unreadBadge(unread));
+  select.addEventListener('click', () => {
     state.settings.channel = 'all';
     persistSoon();
+    closeDialog(channelDialog);
     render(true);
   });
-  nav.append(all);
+  row.append(select);
+  return row;
+}
 
-  for (const channel of state.channels) {
-    const chip = el('div', 'chip');
-    const select = el('button', 'chip-btn');
-    select.type = 'button';
-    select.dataset.channelId = channel.id;
-    select.setAttribute('aria-pressed', String(state.settings.channel === channel.id));
-    select.title = channel.title;
-    select.append(el('span', 'chip-label', channel.title));
-    const unread = (state.videos[channel.id] || []).filter((v) => S.isNew(channel, v)).length;
-    if (unread) select.append(el('span', 'n', String(unread)));
-    select.addEventListener('click', () => {
-      state.settings.channel = state.settings.channel === channel.id ? 'all' : channel.id;
-      persistSoon();
-      render(true);
-    });
-    const remove = el('button', 'x', '✕');
-    remove.type = 'button';
-    remove.dataset.removeChannelId = channel.id;
-    remove.title = `არხის წაშლა: ${channel.title}`;
-    remove.setAttribute('aria-label', `არხის წაშლა: ${channel.title}`);
-    remove.addEventListener('click', () => {
-      if (!confirm(`წავშალო „${channel.title}“?`)) return;
-      S.removeChannel(state, channel.id);
-      persistNow();
-      render(true);
-      toast('არხი წაშლილია');
-    });
-    chip.append(select, remove);
-    nav.append(chip);
+function buildChannelRow(channel) {
+  const row = el('div', 'channel-row');
+  if (state.settings.channel === channel.id) row.classList.add('is-active');
+  const select = el('button', 'channel-select');
+  select.type = 'button';
+  select.dataset.channelId = channel.id;
+  select.setAttribute('aria-pressed', String(state.settings.channel === channel.id));
+  select.title = channel.title;
+  select.append(el('span', 'channel-name', channel.title));
+  const unread = S.unread(state, channel.id);
+  if (unread) select.append(unreadBadge(unread));
+  select.addEventListener('click', () => {
+    state.settings.channel = state.settings.channel === channel.id ? 'all' : channel.id;
+    persistSoon();
+    closeDialog(channelDialog);
+    render(true);
+  });
+
+  const remove = el('button', 'channel-remove');
+  remove.type = 'button';
+  remove.dataset.removeChannelId = channel.id;
+  remove.title = `არხის წაშლა: ${channel.title}`;
+  remove.setAttribute('aria-label', `არხის წაშლა: ${channel.title}`);
+  const removeIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  removeIcon.setAttribute('class', 'icon icon-sm');
+  removeIcon.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', '#i-trash');
+  removeIcon.append(use);
+  remove.append(removeIcon);
+  remove.addEventListener('click', () => {
+    if (!confirm(`წავშალო „${channel.title}“?`)) return;
+    S.removeChannel(state, channel.id);
+    persistNow();
+    render(true);
+    toast('არხი წაშლილია');
+  });
+  row.append(select, remove);
+  return row;
+}
+
+function renderChannelList(container, query) {
+  container.textContent = '';
+  container.append(buildAllRow());
+  const q = query.trim().toLowerCase();
+  const channels = q ? state.channels.filter((c) => c.title.toLowerCase().includes(q)) : state.channels;
+  for (const channel of channels) container.append(buildChannelRow(channel));
+  if (!state.channels.length) {
+    container.append(el('p', 'channel-empty', 'ჯერ არხი არ გაქვს — დაამატე პირველი ზედა ღილაკით.'));
+  } else if (!channels.length) {
+    container.append(el('p', 'channel-empty', 'არხი ვერ მოიძებნა.'));
   }
+}
 
+function syncChannelFades() {
+  for (const list of document.querySelectorAll('.channel-list')) {
+    const wrap = list.closest('.channel-scroll');
+    if (!wrap) continue;
+    wrap.classList.toggle('has-top', list.scrollTop > 2);
+    wrap.classList.toggle('has-bottom', list.scrollTop + list.clientHeight < list.scrollHeight - 2);
+  }
+}
+
+function renderChannels() {
+  renderChannelList($('#channels'), channelQuery);
+  renderChannelList($('#channels-mobile'), channelQuery);
   $('#chan-count').textContent = state.channels.length;
-  if (!state.channels.length) nav.append(el('p', 'muted', 'ჯერ არხი დაამატე — ზემოთ ჩასვი @handle ან ლინკი.'));
+  const many = state.channels.length > 7;
+  $('#channel-filter-wrap').hidden = !many;
+  $('#channel-search-wrap').hidden = !many;
+  const current = state.settings.channel === 'all'
+    ? null
+    : state.channels.find((c) => c.id === state.settings.channel);
+  $('#channel-picker-label').textContent = current ? current.title : 'ყველა არხი';
+  requestAnimationFrame(syncChannelFades);
+}
+
+function setChannelQuery(value) {
+  channelQuery = value;
+  for (const id of ['#channel-filter', '#channel-search']) {
+    const input = $(id);
+    if (input && input.value !== value) input.value = value;
+  }
+  renderChannels();
+}
+
+function openDialog(dialog) {
+  if (dialog && !dialog.open) dialog.showModal();
+}
+function closeDialog(dialog) {
+  if (!dialog || !dialog.open) return;
+  dialog.close();
+  if (dialog === addDialog) $('#add-open').setAttribute('aria-expanded', 'false');
+  if (dialog === channelDialog) $('#channel-picker-btn').setAttribute('aria-expanded', 'false');
+}
+function openAddDialog() {
+  setAddError('');
+  openDialog(addDialog);
+  $('#add-open').setAttribute('aria-expanded', 'true');
+  requestAnimationFrame(() => $('#add-input').focus());
+}
+function openChannelDialog() {
+  setChannelQuery('');
+  openDialog(channelDialog);
+  $('#channel-picker-btn').setAttribute('aria-expanded', 'true');
+  requestAnimationFrame(syncChannelFades);
 }
 
 function resetFilters() {
+  setChannelQuery('');
   state.settings.onlyNew = false;
   state.settings.q = '';
   state.settings.channel = 'all';
@@ -189,17 +286,16 @@ function loadMore() {
 
 function buildCard(channel, video, index) {
   const isNew = S.isNew(channel, video);
-  const card = el('li', `card${isNew ? ' is-new' : ''}`);
+  const card = el('li', `card ${isNew ? 'is-new' : 'is-seen'}`);
   const watch = `https://www.youtube.com/watch?v=${video.id}`;
 
   const shot = el('a', 'shot');
   shot.href = watch;
   shot.target = '_blank';
   shot.rel = 'noopener noreferrer';
-  shot.append(el('span', 'num', String(index + 1).padStart(2, '0')));
   const img = new Image();
   // Featured card on wide screens: try the hi-res thumbnail for a sharp hero.
-  img.src = (index === 0 && matchMedia('(min-width:920px)').matches)
+  img.src = (index === 0 && matchMedia('(min-width:981px)').matches)
     ? `https://i.ytimg.com/vi/${video.id}/maxresdefault.jpg`
     : (video.thumb || S.THUMB(video.id));
   img.alt = '';
@@ -212,6 +308,7 @@ function buildCard(channel, video, index) {
     if (img.src !== fb) img.src = fb;
   }, { once: true });
   shot.append(img);
+  if (isNew) shot.append(el('span', 'badge-new', 'ახალი'));
 
   const body = el('div', 'card-body');
   const chLine = el('p', 'ch');
@@ -244,15 +341,23 @@ function buildCard(channel, video, index) {
   mark.dataset.videoId = video.id;
   mark.setAttribute('aria-pressed', String(!isNew));
   mark.title = isNew ? 'ნანახად მონიშვნა' : 'ნანახიდან მოხსნა';
+  mark.setAttribute('aria-label', `${isNew ? 'ნანახად მონიშნე' : 'ნანახიდან მოხსენი'}: ${video.title}`);
   mark.addEventListener('click', () => {
     S.toggleSeen(state, channel.id, video.id);
     persistSoon();
     render();
   });
-  meta.append(mark);
-  const copy = el('button', 'copy', 'ლინკი');
+  const copy = el('button', 'copy');
   copy.type = 'button';
   copy.title = 'YouTube-ლინკის კოპირება';
+  copy.setAttribute('aria-label', `YouTube-ლინკის კოპირება: ${video.title}`);
+  const copyIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  copyIcon.setAttribute('class', 'icon icon-sm');
+  copyIcon.setAttribute('aria-hidden', 'true');
+  const copyUse = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  copyUse.setAttribute('href', '#i-copy');
+  copyIcon.append(copyUse);
+  copy.append(copyIcon);
   copy.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(watch);
@@ -306,7 +411,7 @@ function renderVideos(resetPaging = false) {
   setupMoreObserver(page.hasMore);
 
   if (!rows.length) {
-    if (!state.channels.length) setStatus('ჯერ არხი დაამატე — ზემოთ ჩასვი არხის ლინკი ან @handle.', 'empty');
+    if (!state.channels.length) setStatus('ჯერ არხი არ გაქვს — დაამატე პირველი და აქ მხოლოდ მისი ახალი ვიდეოები გამოჩნდება.', 'empty', [{ label: 'არხის დამატება', onClick: openAddDialog }]);
     else {
       const msg = state.settings.onlyNew
         ? 'ახალი ვიდეო ჯერ არ არის. გამორთე „მხოლოდ ახალი“ ძველის სანახავად.'
@@ -337,21 +442,26 @@ function render(resetPaging = false) {
   const focusTarget = captureFocus();
   renderChannels();
   renderVideos(resetPaging);
-  const count = S.unread(state);
+  const totalUnread = S.unread(state);
+  const scopeUnread = S.unread(state, state.settings.channel);
   const badge = $('#unread');
-  badge.hidden = !count;
-  badge.textContent = String(count);
-  document.title = `${count ? `(${count}) ` : ''}ჩემი არხები`;
+  badge.hidden = !scopeUnread;
+  badge.textContent = String(scopeUnread);
+  document.title = `${totalUnread ? `(${totalUnread}) ` : ''}ჩემი არხები`;
   $('#only-new').checked = state.settings.onlyNew;
   $('#search').value = state.settings.q;
+  const current = state.settings.channel === 'all'
+    ? null
+    : state.channels.find((c) => c.id === state.settings.channel);
+  $('#feed-scope').textContent = current ? current.title : 'ყველა არხი';
   const refreshed = state.settings.lastRefreshAt ? H.relTime(state.settings.lastRefreshAt) : '';
-  $('#last-refresh').textContent = refreshed ? ` · განახლდა: ${refreshed}` : '';
-  const scopeUnread = S.unread(state, state.settings.channel);
+  $('#last-refresh').textContent = refreshed ? `განახლდა ${refreshed}` : 'ჯერ არ განახლებულა';
   const markAllBtn = $('#mark-all');
-  markAllBtn.textContent = state.settings.channel === 'all' ? 'ყველა ნანახად' : 'არხი ნანახად';
+  $('#mark-all-label').textContent = state.settings.channel === 'all' ? 'ყველა ნანახად' : 'არხი ნანახად';
+  markAllBtn.setAttribute('aria-label', state.settings.channel === 'all' ? 'ყველა ვიდეო ნანახად მონიშნე' : 'ამ არხის ყველა ვიდეო ნანახად მონიშნე');
   markAllBtn.disabled = scopeUnread === 0;
   if (focusTarget) {
-    const elToFocus = document.querySelector(focusTarget.sel);
+    const elToFocus = [...document.querySelectorAll(focusTarget.sel)].find((n) => n.getClientRects().length);
     if (elToFocus) elToFocus.focus({ preventScroll: true });
   }
 }
@@ -362,25 +472,26 @@ async function addChannel(raw) {
   adding = true;
   const input = $('#add-input');
   const submitBtn = $('#add-form button[type="submit"]');
+  const submitLabel = submitBtn.textContent;
   input.disabled = true;
   submitBtn.disabled = true;
   submitBtn.setAttribute('aria-busy', 'true');
-  setStatus('არხი მოწმდება…');
-  renderVideos(); // show skeleton tiles while the request is in flight
+  submitBtn.textContent = 'მოწმდება…';
+  setAddError('');
   try {
     const data = await api(raw);
     if (!S.addChannel(state, data.channel)) {
       input.value = '';
-      renderVideos();
-      toast('ეს არხი უკვე დამატებულია');
+      setAddError('ეს არხი უკვე დამატებულია.');
       return;
     }
     S.addVideos(state, data.channel.id, data.items, { approximateDates: data.source === 'html' });
     persistNow();
     input.value = '';
-    setStatus('');
+    adding = false;
     replayEnter();
     render(true);
+    closeDialog(addDialog);
     toast(`დამატებულია: ${data.channel.title || data.channel.id}`);
   } catch (error) {
     const reason = error && (error.name === 'TimeoutError' || error.name === 'AbortError') ? 'UPSTREAM_TIMEOUT' : error.message;
@@ -395,12 +506,13 @@ async function addChannel(raw) {
       FEED_INVALID: 'არხის ფიდი დროებით მიუწვდომელია.',
       FEED_FAILED: 'YouTube-ის ფიდ-სერვერი დროებით ავარიულია — სცადე რამდენიმე წუთში.'
     };
-    setStatus(map[reason] || `დამატება ვერ მოხდა (${reason}).`);
+    setAddError(map[reason] || `დამატება ვერ მოხდა (${reason}).`);
   } finally {
     adding = false;
     input.disabled = false;
     submitBtn.disabled = false;
     submitBtn.removeAttribute('aria-busy');
+    submitBtn.textContent = submitLabel;
   }
 }
 
@@ -503,8 +615,34 @@ async function refresh(force, retryIds = null) {
 $('#add-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const value = $('#add-input').value.trim();
-  if (value) addChannel(value);
+  if (!value) {
+    setAddError('ჩასვი არხის ლინკი.');
+    $('#add-input').focus();
+    return;
+  }
+  addChannel(value);
 });
+
+$('#add-open').addEventListener('click', openAddDialog);
+$('#channel-picker-btn').addEventListener('click', openChannelDialog);
+$('#channel-filter').addEventListener('input', (event) => setChannelQuery(event.target.value));
+$('#channel-search').addEventListener('input', (event) => setChannelQuery(event.target.value));
+document.querySelectorAll('.channel-list').forEach((list) => {
+  list.addEventListener('scroll', syncChannelFades, { passive: true });
+});
+addEventListener('resize', syncChannelFades);
+
+for (const dialog of [addDialog, channelDialog]) {
+  if (!dialog) continue;
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) closeDialog(dialog);
+  });
+  for (const btn of dialog.querySelectorAll('[data-dialog-close]')) {
+    btn.addEventListener('click', () => closeDialog(dialog));
+  }
+}
+addDialog.addEventListener('close', () => $('#add-open').setAttribute('aria-expanded', 'false'));
+channelDialog.addEventListener('close', () => $('#channel-picker-btn').setAttribute('aria-expanded', 'false'));
 
 $('#refresh').addEventListener('click', () => refresh(true));
 
@@ -629,6 +767,8 @@ document.addEventListener('keydown', (event) => {
   const active = document.activeElement;
   const typing = !!(active && /^(INPUT|TEXTAREA)$/.test(active.tagName));
   if (event.key === 'Escape') {
+    if (addDialog.open) { closeDialog(addDialog); return; }
+    if (channelDialog.open) { closeDialog(channelDialog); return; }
     const panelOpen = !$('#settings').hidden;
     closePanel(panelOpen);
     if (typing) active.blur();

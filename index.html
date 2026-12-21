@@ -15,13 +15,25 @@
 <link rel="icon" href="favicon/favicon-32x32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="favicon/apple-touch-icon.png">
 <link rel="preload" href="assets/fonts/noto-sans-georgian-georgian.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/tokens.css?v=15">
-<link rel="stylesheet" href="css/style.css?v=15">
-<script src="js/theme.js?v=15" defer></script>
-<script type="module" src="js/app.js?v=15"></script>
+<link rel="stylesheet" href="css/tokens.css?v=16">
+<link rel="stylesheet" href="css/style.css?v=16">
+<script src="js/theme.js?v=16" defer></script>
+<script type="module" src="js/app.js?v=16"></script>
 </head>
 <body>
 <a class="skip" href="#feed">შიგთავსზე გადასვლა</a>
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-3.5M4 4v4h4M4 13a8 8 0 0 0 14.5 3.5M20 20v-4h-4"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h7M15 18h5"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="13" cy="18" r="2"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></symbol>
+</svg>
 
 <header class="topbar">
   <div class="brand">
@@ -29,59 +41,126 @@
     <strong class="brand-name">ჩემი არხები</strong>
   </div>
   <div class="top-tools">
-    <span class="pill pill-chans">არხები: <span id="chan-count">0</span></span>
-    <span id="unread" class="pill pill-new" hidden></span>
-    <button id="refresh" class="btn" type="button" aria-label="განახლება">↻ <span class="btn-label">განახლება</span></button>
-    <button id="theme-toggle" class="btn icon" type="button" aria-label="თემა">🖥️</button>
-    <button id="settings-toggle" class="btn icon" type="button" aria-label="პარამეტრები" aria-expanded="false">⚙️</button>
+    <button id="add-open" class="btn solid add-open" type="button" aria-haspopup="dialog" aria-controls="add-dialog" aria-expanded="false" aria-label="არხის დამატება">
+      <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+      <span class="btn-label">არხის დამატება</span>
+    </button>
+    <button id="refresh" class="btn icon" type="button" aria-label="განახლება" title="განახლება">
+      <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>
+    </button>
+    <button id="settings-toggle" class="btn icon" type="button" aria-label="პარამეტრები" title="პარამეტრები" aria-expanded="false" aria-controls="settings">
+      <svg class="icon" aria-hidden="true"><use href="#i-sliders"></use></svg>
+    </button>
   </div>
 </header>
 
-<section class="hero">
-  <div class="hero-in">
-    <h1>მხოლოდ <em>ჩემი</em> არხები</h1>
-    <p class="sub">YouTube-ის ხმაური გვერდზე. აქ მხოლოდ ის არხებია, რომლებსაც დღეს თვალს ვადევნებ.<span id="last-refresh"></span></p>
-  </div>
-</section>
-
-<form id="add-form" class="add" novalidate>
-  <div class="add-in">
-    <label class="sr" for="add-input">არხის ლინკი ან @handle</label>
-    <input id="add-input" name="url" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="არხი, @handle ან ლინკი" required>
-    <button class="btn solid" type="submit">დამატება →</button>
-  </div>
-</form>
-
 <div class="layout">
-  <aside class="rail" aria-label="არხები და ფილტრები">
-    <div>
+  <aside class="rail" aria-label="არხები">
+    <div class="rail-head">
       <h2 class="rail-title">არხები</h2>
-      <nav id="channels" class="chips" aria-label="არხები"></nav>
+      <span class="rail-count"><span id="chan-count">0</span></span>
     </div>
-    <div>
-      <h2 class="rail-title">ფილტრი</h2>
-      <div class="filters">
-        <label><input type="checkbox" id="only-new"> მხოლოდ ახალი</label>
-        <label class="sr" for="search">ძებნა</label>
-        <input id="search" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="ძებნა სათაურით">
-        <button id="mark-all" class="btn" type="button">ყველა ნანახად</button>
-        <span class="big" id="count">0 ვიდეო</span>
-      </div>
+    <div class="rail-search" id="channel-filter-wrap" hidden>
+      <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"></use></svg>
+      <label class="sr" for="channel-filter">არხების ძებნა</label>
+      <input id="channel-filter" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="არხების ძებნა">
+    </div>
+    <div class="channel-scroll">
+      <nav id="channels" class="channel-list" aria-label="არხების სია"></nav>
     </div>
   </aside>
 
   <main id="feed">
+    <header class="feed-head">
+      <h1>ნაკადი</h1>
+      <p class="feed-meta">
+        <span id="feed-scope">ყველა არხი</span>
+        <span class="sep" aria-hidden="true">·</span>
+        <span id="count">0 ვიდეო</span>
+        <span class="sep" aria-hidden="true">·</span>
+        <span id="last-refresh">განახლება…</span>
+      </p>
+    </header>
+
+    <div class="toolbar" role="region" aria-label="ნაკადის ფილტრები">
+      <button id="channel-picker-btn" class="picker-btn" type="button" aria-haspopup="dialog" aria-controls="channel-dialog" aria-expanded="false">
+        <span id="channel-picker-label">ყველა არხი</span>
+        <svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+      </button>
+      <label class="switch">
+        <input type="checkbox" id="only-new">
+        <span class="switch-track" aria-hidden="true"></span>
+        <span class="switch-label">მხოლოდ ახალი</span>
+        <span id="unread" class="n" hidden></span>
+      </label>
+      <div class="toolbar-search">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"></use></svg>
+        <label class="sr" for="search">ძებნა სათაურით</label>
+        <input id="search" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="ძებნა სათაურით">
+      </div>
+      <button id="mark-all" class="btn toolbar-action" type="button">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg>
+        <span class="btn-label" id="mark-all-label">ყველა ნანახად</span>
+      </button>
+    </div>
+
     <noscript><p class="status">JavaScript გამორთულია — აპი ვერ იმუშავებს.</p></noscript>
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <ul id="videos" class="grid"></ul>
   </main>
 </div>
 
+<dialog id="add-dialog" class="dialog" aria-labelledby="add-title">
+  <form id="add-form" class="dialog-card" novalidate>
+    <div class="dialog-head">
+      <h2 id="add-title">არხის დამატება</h2>
+      <button class="btn icon" type="button" data-dialog-close aria-label="დახურვა">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+      </button>
+    </div>
+    <p class="dialog-note">ჩასვი YouTube არხის ლინკი ან @handle — დანარჩენს აპი თავად მოიძიებს.</p>
+    <label class="sr" for="add-input">არხის ლინკი ან @handle</label>
+    <input id="add-input" name="url" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="არხი, @handle ან ლინკი" required>
+    <p id="add-error" class="form-error" role="alert" hidden></p>
+    <button class="btn solid" type="submit">დამატება</button>
+  </form>
+</dialog>
+
+<dialog id="channel-dialog" class="dialog sheet" aria-labelledby="channel-dialog-title">
+  <div class="dialog-card">
+    <div class="dialog-head">
+      <h2 id="channel-dialog-title">არხის არჩევა</h2>
+      <button class="btn icon" type="button" data-dialog-close aria-label="დახურვა">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+      </button>
+    </div>
+    <div class="rail-search" id="channel-search-wrap" hidden>
+      <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"></use></svg>
+      <label class="sr" for="channel-search">არხების ძებნა</label>
+      <input id="channel-search" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="არხების ძებნა">
+    </div>
+    <div class="channel-scroll sheet-scroll">
+      <nav id="channels-mobile" class="channel-list" aria-label="არხების სია"></nav>
+    </div>
+  </div>
+</dialog>
+
 <aside id="settings" class="panel" hidden aria-label="პარამეტრები">
   <div class="panel-head">
     <h2>პარამეტრები</h2>
-    <button id="settings-close" class="btn tiny" type="button" aria-label="პარამეტრების დახურვა">დახურვა ✕</button>
+    <button id="settings-close" class="btn icon" type="button" aria-label="პარამეტრების დახურვა">
+      <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+    </button>
   </div>
+  <fieldset class="theme-field">
+    <legend>თემა</legend>
+    <div class="theme-seg">
+      <label><input type="radio" name="theme-mode" value="system"><span>სისტემა</span></label>
+      <label><input type="radio" name="theme-mode" value="dark"><span>მუქი</span></label>
+      <label><input type="radio" name="theme-mode" value="light"><span>ნათელი</span></label>
+    </div>
+  </fieldset>
+  <h3 class="panel-sub">მონაცემები</h3>
   <button id="export" class="btn tiny" type="button">მონაცემების ექსპორტი</button>
   <label class="btn tiny" for="import">იმპორტი<input id="import" class="sr" type="file" accept="application/json"></label>
   <button id="reset" class="btn tiny danger" type="button">ყველაფრის წაშლა</button>

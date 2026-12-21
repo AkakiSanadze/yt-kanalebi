@@ -1,7 +1,6 @@
 const KEY = 'ytk.theme';
 const mq = matchMedia('(prefers-color-scheme: dark)');
 const VALID = new Set(['system', 'dark', 'light']);
-const BTN = () => document.getElementById('theme-toggle');
 
 const COLORS = { dark: '#131009', light: '#f4efe3' };
 
@@ -16,26 +15,23 @@ function apply(rawMode) {
   document.documentElement.dataset.theme = effective;
   document.documentElement.dataset.themeMode = mode;
   syncMeta(effective);
-  const btn = BTN();
-  if (!btn) return;
-  const next = mode === 'system' ? 'dark' : mode === 'dark' ? 'light' : 'system';
-  btn.textContent = mode === 'system' ? '🖥️' : mode === 'dark' ? '🌙' : '☀️';
-  btn.dataset.next = next;
-  btn.setAttribute('aria-label', `თემა: ${mode} → ${next}`);
+  for (const input of document.querySelectorAll('input[name="theme-mode"]')) {
+    input.checked = input.value === mode;
+  }
 }
 
 function init() {
   mq.addEventListener('change', () => {
     if ((document.documentElement.dataset.themeMode || 'system') === 'system') apply('system');
   });
-  const btn = BTN();
-  if (btn) {
-    btn.addEventListener('click', () => {
-      const next = btn.dataset.next || 'system';
-      try { localStorage.setItem(KEY, next); } catch (_) {}
-      apply(next);
+  for (const input of document.querySelectorAll('input[name="theme-mode"]')) {
+    input.addEventListener('change', () => {
+      if (!input.checked) return;
+      try { localStorage.setItem(KEY, input.value); } catch (_) {}
+      apply(input.value);
     });
   }
+  apply(initial);
 }
 
 let initial = 'system';

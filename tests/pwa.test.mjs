@@ -48,15 +48,15 @@ test('no form field renders below 16px (iOS auto-zoom guard)', () => {
   assert.deepEqual(offenders, []);
 });
 
-test('add field and search field declare an explicit >=16px font-size', () => {
+test('dialog and search fields declare an explicit >=16px font-size', () => {
   const blocks = cssBlocks(read('css/style.css'));
   const declared = (re) => blocks.some(({ selector, body }) => {
     if (!re.test(selector)) return false;
     const m = body.match(/font-size:\s*([^;}]+)/);
     return !!m && fontSizePx(m[1]) >= 16;
   });
-  assert.ok(declared(/(^|[\s,>])\.add\s+input\b/), 'no >=16px rule for .add input');
-  assert.ok(declared(/(^|[\s,>])\.filters\s+input\[type="search"\]/), 'no >=16px rule for .filters input[type="search"]');
+  assert.ok(declared(/(^|[\s,>])\.dialog\s+input\[type="text"\]/), 'no >=16px rule for dialog text input');
+  assert.ok(declared(/(^|[\s,>])\.toolbar-search\s+input\[type="search"\]/), 'no >=16px rule for .toolbar-search input[type="search"]');
 });
 
 test('index.html carries the iOS home-screen meta tags and keeps pinch zoom', () => {
@@ -76,6 +76,14 @@ test('self-hosted Noto Sans Georgian fonts are bundled', () => {
   for (const file of ['noto-sans-georgian-georgian.woff2', 'noto-sans-georgian-latin.woff2']) {
     const info = fs.statSync(path.join(ROOT, 'assets/fonts', file));
     assert.ok(info.size > 10000, `${file} missing or too small`);
+  }
+});
+
+test('settings offer an explicit three-way theme control', () => {
+  const html = read('index.html');
+  assert.doesNotMatch(html, /id="theme-toggle"/);
+  for (const mode of ['system', 'dark', 'light']) {
+    assert.match(html, new RegExp(`name="theme-mode" value="${mode}"`));
   }
 });
 
