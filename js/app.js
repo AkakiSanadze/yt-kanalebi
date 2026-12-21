@@ -6,6 +6,11 @@ const TTL = 10 * 60 * 1000;
 
 let state = S.load();
 let busy = false;
+// Current paged render window. Filter changes reset it to PAGE_SIZE so even a
+// 100+ channel library never builds thousands of cards at once.
+let shownCount = H.PAGE_SIZE;
+let lastRows = [];
+let moreObserver = null;
 // Incremented on import/reset so an in-flight refresh() never writes results
 // into a state object that has been replaced underneath it.
 let stateEpoch = 0;
@@ -126,6 +131,51 @@ function resetFilters() {
   render();
 }
 
+function makeMoreRow(remaining) {
+  const li = el('li', 'more-row');
+  const btn = el('button', 'btn', `მეტის ჩვენება (${remaining})`);
+  btn.type = 'button';
+  btn.addEventListener('click', loadMore);
+  li.append(btn);
+  return li;
+}
+
+function setupMoreObserver(active) {
+  if (moreObserver) {
+    moreObserver.disconnect();
+    moreObserver = null;
+  }
+  if (!active || !('IntersectionObserver' in window)) return;
+  const row = $('#videos .more-row');
+  if (!row) return;
+  moreObserver = new IntersectionObserver((entries) => {
+    if (!row.isConnected) return;
+    if (entries.some((entry) => entry.isIntersecting)) loadMore();
+  }, { rootMargin: '800px 0px' });
+  moreObserver.observe(row);
+}
+
+function loadMore() {
+  if (shownCount >= lastRows.length) return;
+  const next = H.pageRows(lastRows.slice(shownCount), H.PAGE_SIZE).rows;
+  if (!next.length) return;
+  const list = $('#videos');
+  const more = list.querySelector('.more-row');
+  const keepFocus = !!(more && more.contains(document.activeElement));
+  if (more) more.remove();
+  const start = shownCount;
+  const frag = document.createDocumentFragment();
+  next.forEach(({ channel, video }, i) => frag.append(buildCard(channel, video, start + i)));
+  shownCount += next.length;
+  list.append(frag);
+  if (shownCount < lastRows.length) list.append(makeMoreRow(lastRows.length - shownCount));
+  setupMoreObserver(shownCount < lastRows.length);
+  if (keepFocus) {
+    const btn = list.querySelector('.more-row button');
+    if (btn) btn.focus({ preventScroll: true });
+  }
+}
+
 function buildCard(channel, video, index) {
   const isNew = S.isNew(channel, video);
   const card = el('li', `card${isNew ? ' is-new' : ''}`);
@@ -210,16 +260,20 @@ function buildCard(channel, video, index) {
   return card;
 }
 
-function renderVideos() {
+function renderVideos(resetPaging = false) {
   const list = $('#videos');
+  const rows = H.filterRows(state);
+  lastRows = rows;
+  if (resetPaging) shownCount = 0;
+  $('#count').textContent = `${rows.length} ვიდეო`;
+
   list.textContent = '';
   list.classList.toggle('enter', enterNext);
   if (enterNext) enterNext = false;
-  const rows = H.filterRows(state);
-  $('#count').textContent = `${rows.length} ვიდეო`;
 
   // Skeleton tiles while the first batch of data is in flight (fresh add / import).
   if (!rows.length && (busy || adding)) {
+    setupMoreObserver(false);
     for (let i = 0; i < 6; i++) {
       const sk = el('li', 'card skeleton');
       sk.setAttribute('aria-hidden', 'true');
@@ -232,9 +286,13 @@ function renderVideos() {
     return;
   }
 
-  rows.forEach(({ channel, video }, index) => {
-    list.append(buildCard(channel, video, index));
-  });
+  const page = H.pageRows(rows, Math.max(shownCount, H.PAGE_SIZE));
+  const frag = document.createDocumentFragment();
+  page.rows.forEach(({ channel, video }, index) => frag.append(buildCard(channel, video, index)));
+  shownCount = page.rows.length;
+  list.append(frag);
+  if (page.hasMore) list.append(makeMoreRow(page.total - shownCount));
+  setupMoreObserver(page.hasMore);
 
   if (!rows.length) {
     if (!state.channels.length) setStatus('ჯერ არხი დაამატე — ზემოთ ჩასვი არხის ლინკი ან @handle.', 'empty');
