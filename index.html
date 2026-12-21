@@ -33,6 +33,7 @@
   <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
 </svg>
 
 <header class="topbar">
@@ -58,7 +59,10 @@
   <aside class="rail" aria-label="არხები">
     <div class="rail-head">
       <h2 class="rail-title">არხები</h2>
-      <span class="rail-count"><span id="chan-count">0</span></span>
+      <div class="rail-head-actions">
+        <button id="manage-channels" class="btn tiny manage-btn" type="button" aria-pressed="false">მართვა</button>
+        <span class="rail-count"><span id="chan-count">0</span></span>
+      </div>
     </div>
     <div class="rail-search" id="channel-filter-wrap" hidden>
       <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"></use></svg>
@@ -88,11 +92,15 @@
         <svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
       </button>
       <label class="switch">
-        <input type="checkbox" id="only-new">
+        <input type="checkbox" id="only-new" aria-label="მხოლოდ ახალი">
         <span class="switch-track" aria-hidden="true"></span>
-        <span class="switch-label">მხოლოდ ახალი</span>
+        <span class="switch-label switch-label-long">მხოლოდ ახალი</span>
+        <span class="switch-label switch-label-short">ახალი</span>
         <span id="unread" class="n" hidden></span>
       </label>
+      <button id="search-toggle" class="btn icon search-toggle" type="button" aria-label="ძებნა" aria-controls="search" aria-expanded="false">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+      </button>
       <div class="toolbar-search">
         <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"></use></svg>
         <label class="sr" for="search">ძებნა სათაურით</label>
@@ -102,6 +110,17 @@
         <svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg>
         <span class="btn-label" id="mark-all-label">ყველა ნანახად</span>
       </button>
+      <details id="toolbar-more" class="toolbar-more">
+        <summary class="btn icon" aria-label="სხვა მოქმედებები" title="სხვა მოქმედებები">
+          <svg class="icon" aria-hidden="true"><use href="#i-more"></use></svg>
+        </summary>
+        <div class="toolbar-menu">
+          <button id="mark-all-mobile" class="btn" type="button">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg>
+            <span id="mark-all-mobile-label">ყველა ნანახად</span>
+          </button>
+        </div>
+      </details>
     </div>
 
     <noscript><p class="status">JavaScript გამორთულია — აპი ვერ იმუშავებს.</p></noscript>
@@ -130,9 +149,12 @@
   <div class="dialog-card">
     <div class="dialog-head">
       <h2 id="channel-dialog-title">არხის არჩევა</h2>
-      <button class="btn icon" type="button" data-dialog-close aria-label="დახურვა">
-        <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
-      </button>
+      <div class="dialog-head-actions">
+        <button id="manage-channels-sheet" class="btn tiny manage-btn" type="button" aria-pressed="false">მართვა</button>
+        <button class="btn icon" type="button" data-dialog-close aria-label="დახურვა">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+        </button>
+      </div>
     </div>
     <div class="rail-search" id="channel-search-wrap" hidden>
       <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"></use></svg>

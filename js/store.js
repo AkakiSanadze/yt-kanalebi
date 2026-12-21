@@ -183,6 +183,34 @@ export function removeChannel(state, id) {
   if (state.settings.channel === id) state.settings.channel = 'all';
 }
 
+export function detachChannel(state, id) {
+  const index = state.channels.findIndex((c) => c.id === id);
+  if (index === -1) return null;
+  const [channel] = state.channels.splice(index, 1);
+  const snapshot = {
+    index,
+    wasSelected: state.settings.channel === id,
+    channel: JSON.parse(JSON.stringify(channel)),
+    videos: JSON.parse(JSON.stringify(state.videos[id] || []))
+  };
+  delete state.videos[id];
+  if (snapshot.wasSelected) state.settings.channel = 'all';
+  return snapshot;
+}
+
+export function restoreChannel(state, snapshot) {
+  if (!snapshot || !snapshot.channel || typeof snapshot.channel.id !== 'string') return false;
+  if (state.channels.some((c) => c.id === snapshot.channel.id)) return false;
+  const at = Math.max(
+    0,
+    Math.min(Number.isInteger(snapshot.index) ? snapshot.index : state.channels.length, state.channels.length)
+  );
+  state.channels.splice(at, 0, JSON.parse(JSON.stringify(snapshot.channel)));
+  state.videos[snapshot.channel.id] = JSON.parse(JSON.stringify(Array.isArray(snapshot.videos) ? snapshot.videos : []));
+  if (snapshot.wasSelected) state.settings.channel = snapshot.channel.id;
+  return true;
+}
+
 export function addVideos(state, id, items, opts = {}) {
   const approximateDates = !!(opts && opts.approximateDates);
   const map = new Map((state.videos[id] || []).map((v) => [v.id, v]));

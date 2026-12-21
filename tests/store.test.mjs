@@ -73,6 +73,36 @@ test('removeChannel drops videos and resets filter', () => {
   assert.equal(s.settings.channel, 'all');
 });
 
+test('detachChannel returns snapshot and restoreChannel restores order, videos and selection', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1', title: 'A' });
+  S.addChannel(s, { id: 'UC2', title: 'B' });
+  S.addChannel(s, { id: 'UC3', title: 'C' });
+  S.addVideos(s, 'UC2', [{ id: 'v1', published: '2026-12-01T00:00:00+00:00' }]);
+  s.settings.channel = 'UC2';
+  const snap = S.detachChannel(s, 'UC2');
+  assert.equal(s.channels.length, 2);
+  assert.deepEqual(s.channels.map((c) => c.id), ['UC1', 'UC3']);
+  assert.equal(s.videos.UC2, undefined);
+  assert.equal(s.settings.channel, 'all');
+  assert.equal(snap.index, 1);
+  assert.equal(snap.wasSelected, true);
+  assert.ok(S.restoreChannel(s, snap));
+  assert.deepEqual(s.channels.map((c) => c.id), ['UC1', 'UC2', 'UC3']);
+  assert.equal(s.videos.UC2[0].id, 'v1');
+  assert.equal(s.settings.channel, 'UC2');
+});
+
+test('restoreChannel refuses duplicate id and detachChannel rejects unknown ids', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1' });
+  const snap = S.detachChannel(s, 'UC1');
+  assert.equal(S.detachChannel(s, 'missing'), null);
+  S.addChannel(s, { id: 'UC1' });
+  assert.equal(S.restoreChannel(s, snap), false);
+  assert.equal(s.channels.length, 1);
+});
+
 test('load normalizes channel fields', () => {
   localStorage.setItem('ytk.v1', JSON.stringify({ v: 1, channels: [{ id: 'UC1' }], videos: {}, settings: {} }));
   const s = S.load();

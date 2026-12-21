@@ -39,3 +39,34 @@ test('mobile hides the sidebar and uses the channel picker', () => {
   assert.match(mobile, /\.rail\{display:none\}/);
   assert.match(mobile, /\.picker-btn\{display:inline-flex/);
 });
+
+test('channel removal uses manage mode and undo instead of confirm()', () => {
+  const html = read('index.html');
+  const app = read('js/app.js');
+  const css = read('css/style.css');
+  assert.match(html, /id="manage-channels"/);
+  assert.match(html, /id="manage-channels-sheet"/);
+  assert.doesNotMatch(app, /confirm\(`წავშალო/);
+  assert.match(app, /detachChannel/);
+  assert.match(app, /restoreChannel/);
+  assert.match(css, /\.channel-list\.is-managing \.channel-remove/);
+});
+
+test('mobile toolbar condenses search and bulk actions', () => {
+  const html = read('index.html');
+  const css = read('css/style.css');
+  assert.match(html, /id="search-toggle"/);
+  assert.match(html, /id="toolbar-more"/);
+  assert.match(html, /id="mark-all-mobile"/);
+  assert.match(html, /switch-label-short/);
+  const mobile = css.split('@media(max-width:980px){')[1] || '';
+  assert.match(mobile, /\.toolbar-search\{display:none/);
+  assert.match(mobile, /\.toolbar\.is-search-open \.toolbar-search\{display:flex\}/);
+  assert.match(mobile, /\.toolbar-action\{display:none\}/);
+});
+
+test('long channel names wrap to two lines instead of one-line ellipsis', () => {
+  const css = read('css/style.css');
+  assert.match(css, /\.channel-name\{[^}]*line-clamp:2/);
+  assert.match(css, /\.channel-name\{[^}]*overflow-wrap:anywhere/);
+});

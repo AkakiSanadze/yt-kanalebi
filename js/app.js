@@ -95,6 +95,19 @@ async function apiBatch(ids) {
 }
 
 let channelQuery = '';
+let managingChannels = false;
+
+function syncManageMode() {
+  for (const list of document.querySelectorAll('.channel-list')) {
+    list.classList.toggle('is-managing', managingChannels);
+  }
+  for (const id of ['#manage-channels', '#manage-channels-sheet']) {
+    const btn = $(id);
+    if (!btn) continue;
+    btn.setAttribute('aria-pressed', String(managingChannels));
+    btn.textContent = managingChannels ? 'მზადაა' : 'მართვა';
+  }
+}
 
 function unreadBadge(count) {
   const badge = el('span', 'n', String(count));
@@ -152,12 +165,27 @@ function buildChannelRow(channel) {
   use.setAttribute('href', '#i-trash');
   removeIcon.append(use);
   remove.append(removeIcon);
-  remove.addEventListener('click', () => {
-    if (!confirm(`წავშალო „${channel.title}“?`)) return;
-    S.removeChannel(state, channel.id);
+  remove.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const snapshot = S.detachChannel(state, channel.id);
+    if (!snapshot) return;
     persistNow();
+    closeDialog(channelDialog);
     render(true);
-    toast('არხი წაშლილია');
+    if (window.matchMedia('(min-width: 981px)').matches) {
+      $('#manage-channels').focus({ preventScroll: true });
+    } else {
+      $('#channel-picker-btn').focus({ preventScroll: true });
+    }
+    toast('არხი წაშლილია', {
+      label: 'გაუქმება',
+      onClick: () => {
+        if (!S.restoreChannel(state, snapshot)) return;
+        persistNow();
+        render(true);
+        toast('არხი დაბრუნებულია');
+      }
+    });
   });
   row.append(select, remove);
   return row;
@@ -196,6 +224,7 @@ function renderChannels() {
     ? null
     : state.channels.find((c) => c.id === state.settings.channel);
   $('#channel-picker-label').textContent = current ? current.title : 'ყველა არხი';
+  syncManageMode();
   requestAnimationFrame(syncChannelFades);
 }
 
@@ -215,7 +244,13 @@ function closeDialog(dialog) {
   if (!dialog || !dialog.open) return;
   dialog.close();
   if (dialog === addDialog) $('#add-open').setAttribute('aria-expanded', 'false');
-  if (dialog === channelDialog) $('#channel-picker-btn').setAttribute('aria-expanded', 'false');
+  if (dialog === channelDialog) {
+    $('#channel-picker-btn').setAttribute('aria-expanded', 'false');
+    if (managingChannels) {
+      managingChannels = false;
+      syncManageMode();
+    }
+  }
 }
 function openAddDialog() {
   setAddError('');
@@ -224,6 +259,8 @@ function openAddDialog() {
   requestAnimationFrame(() => $('#add-input').focus());
 }
 function openChannelDialog() {
+  managingChannels = false;
+  syncManageMode();
   setChannelQuery('');
   openDialog(channelDialog);
   $('#channel-picker-btn').setAttribute('aria-expanded', 'true');
@@ -456,10 +493,18 @@ function render(resetPaging = false) {
   $('#feed-scope').textContent = current ? current.title : 'ყველა არხი';
   const refreshed = state.settings.lastRefreshAt ? H.relTime(state.settings.lastRefreshAt) : '';
   $('#last-refresh').textContent = refreshed ? `განახლდა ${refreshed}` : 'ჯერ არ განახლებულა';
-  const markAllBtn = $('#mark-all');
-  $('#mark-all-label').textContent = state.settings.channel === 'all' ? 'ყველა ნანახად' : 'არხი ნანახად';
-  markAllBtn.setAttribute('aria-label', state.settings.channel === 'all' ? 'ყველა ვიდეო ნანახად მონიშნე' : 'ამ არხის ყველა ვიდეო ნანახად მონიშნე');
-  markAllBtn.disabled = scopeUnread === 0;
+  const markLabel = state.settings.channel === 'all' ? 'ყველა ნანახად' : 'არხი ნანახად';
+  const markAria = state.settings.channel === 'all'
+    ? 'ყველა ვიდეო ნანახად მონიშნე'
+    : 'ამ არხის ყველა ვიდეო ნანახად მონიშნე';
+  for (const [btnId, labelId] of [['#mark-all', '#mark-all-label'], ['#mark-all-mobile', '#mark-all-mobile-label']]) {
+    const btn = $(btnId);
+    if (!btn) continue;
+    btn.disabled = scopeUnread === 0;
+    btn.setAttribute('aria-label', markAria);
+    const label = $(labelId);
+    if (label) label.textContent = markLabel;
+  }
   if (focusTarget) {
     const elToFocus = [...document.querySelectorAll(focusTarget.sel)].find((n) => n.getClientRects().length);
     if (elToFocus) elToFocus.focus({ preventScroll: true });
@@ -625,6 +670,12 @@ $('#add-form').addEventListener('submit', (event) => {
 
 $('#add-open').addEventListener('click', openAddDialog);
 $('#channel-picker-btn').addEventListener('click', openChannelDialog);
+function toggleManageMode() {
+  managingChannels = !managingChannels;
+  syncManageMode();
+}
+$('#manage-channels').addEventListener('click', toggleManageMode);
+$('#manage-channels-sheet').addEventListener('click', toggleManageMode);
 $('#channel-filter').addEventListener('input', (event) => setChannelQuery(event.target.value));
 $('#channel-search').addEventListener('input', (event) => setChannelQuery(event.target.value));
 document.querySelectorAll('.channel-list').forEach((list) => {
@@ -642,7 +693,13 @@ for (const dialog of [addDialog, channelDialog]) {
   }
 }
 addDialog.addEventListener('close', () => $('#add-open').setAttribute('aria-expanded', 'false'));
-channelDialog.addEventListener('close', () => $('#channel-picker-btn').setAttribute('aria-expanded', 'false'));
+channelDialog.addEventListener('close', () => {
+  $('#channel-picker-btn').setAttribute('aria-expanded', 'false');
+  if (managingChannels) {
+    managingChannels = false;
+    syncManageMode();
+  }
+});
 
 $('#refresh').addEventListener('click', () => refresh(true));
 
@@ -666,6 +723,10 @@ function markAllSeen() {
 }
 
 $('#mark-all').addEventListener('click', markAllSeen);
+$('#mark-all-mobile').addEventListener('click', () => {
+  $('#toolbar-more').open = false;
+  markAllSeen();
+});
 
 function setOnlyNew(value) {
   state.settings.onlyNew = value;
@@ -679,6 +740,37 @@ $('#search').addEventListener('input', (event) => {
   state.settings.q = event.target.value;
   persistSoon();
   renderVideos(true);
+});
+
+const toolbar = $('.toolbar');
+const searchToggle = $('#search-toggle');
+function openSearch() {
+  toolbar.classList.add('is-search-open');
+  searchToggle.setAttribute('aria-expanded', 'true');
+  requestAnimationFrame(() => $('#search').focus());
+}
+function clearSearch() {
+  if (!state.settings.q) return;
+  state.settings.q = '';
+  $('#search').value = '';
+  persistSoon();
+  renderVideos(true);
+}
+function closeSearch(clear = false) {
+  if (!toolbar.classList.contains('is-search-open')) return;
+  toolbar.classList.remove('is-search-open');
+  searchToggle.setAttribute('aria-expanded', 'false');
+  if (clear) clearSearch();
+  searchToggle.focus({ preventScroll: true });
+}
+searchToggle.addEventListener('click', () => {
+  if (toolbar.classList.contains('is-search-open')) closeSearch(true);
+  else openSearch();
+});
+
+document.addEventListener('click', (event) => {
+  const more = $('#toolbar-more');
+  if (more && more.open && !more.contains(event.target)) more.open = false;
 });
 
 function closePanel(restoreFocus = false) {
@@ -769,13 +861,16 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     if (addDialog.open) { closeDialog(addDialog); return; }
     if (channelDialog.open) { closeDialog(channelDialog); return; }
+    const more = $('#toolbar-more');
+    if (more && more.open) { more.open = false; return; }
+    if (toolbar.classList.contains('is-search-open')) { closeSearch(true); return; }
     const panelOpen = !$('#settings').hidden;
     closePanel(panelOpen);
     if (typing) active.blur();
     return;
   }
   if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
-  if (event.key === '/') { event.preventDefault(); $('#search').focus(); return; }
+  if (event.key === '/') { event.preventDefault(); openSearch(); return; }
   if (event.code === 'KeyR' || event.key.toLowerCase() === 'r') { refresh(true); return; }
   if ((event.code === 'KeyM' || event.key.toLowerCase() === 'm') && S.unread(state, state.settings.channel) > 0) {
     markAllSeen();
