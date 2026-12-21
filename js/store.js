@@ -1,5 +1,6 @@
 const KEY = 'ytk.v1';
 const CAP = 60;
+const SAVED_CAP = 500;
 const YT_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com']);
 
 function safeChannelUrl(rawUrl, id) {
@@ -25,9 +26,13 @@ function safeThumbUrl(rawThumb, id) {
   }
 }
 
-const blankSettings = () => ({ onlyNew: false, channel: 'all', q: '', lastRefreshAt: null });
+const blankSettings = () => ({ onlyNew: false, channel: 'all', q: '', lastRefreshAt: null, view: 'feed' });
 
-const blank = () => ({ v: 1, channels: [], videos: {}, settings: blankSettings() });
+const blank = () => ({ v: 1, channels: [], videos: {}, saved: [], settings: blankSettings() });
+
+export function normalizeGroupName(raw) {
+  return String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+}
 
 function normalizeIdList(raw) {
   if (!Array.isArray(raw)) return [];
@@ -52,6 +57,7 @@ function normalizeChannel(raw) {
     id: raw.id,
     title: String(raw.title || raw.id).trim() || raw.id,
     url: safeChannelUrl(raw.url, raw.id),
+    group: normalizeGroupName(raw.group),
     addedAt: normalizeIso(raw.addedAt) || new Date().toISOString(),
     lastSeenAt: normalizeIso(raw.lastSeenAt),
     seenIds,
@@ -81,6 +87,28 @@ function normalizeVideo(raw) {
 }
 
 const newestFirst = (a, b) => (a.published < b.published ? 1 : a.published > b.published ? -1 : 0);
+
+function normalizeSaved(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    if (!item || typeof item.videoId !== 'string' || !item.videoId || seen.has(item.videoId)) continue;
+    seen.add(item.videoId);
+    out.push({
+      channelId: typeof item.channelId === 'string' ? item.channelId : '',
+      channelTitle: String(item.channelTitle || '').trim() || 'არხი',
+      videoId: item.videoId,
+      title: String(item.title || item.videoId),
+      published: normalizeIso(item.published) || '',
+      views: Number(item.views) || 0,
+      thumb: safeThumbUrl(item.thumb, item.videoId),
+      savedAt: normalizeIso(item.savedAt) || new Date().toISOString()
+    });
+    if (out.length >= SAVED_CAP) break;
+  }
+  return out;
+}
 
 function normalizeVideos(raw, channels) {
   const out = {};
@@ -113,7 +141,8 @@ function normalizeSettings(raw, channels) {
     onlyNew: !!r.onlyNew,
     channel: r.channel,
     q: typeof r.q === 'string' ? r.q : '',
-    lastRefreshAt
+    lastRefreshAt,
+    view: r.view === 'saved' ? 'saved' : 'feed'
   };
   if (settings.channel !== 'all' && !channels.some((c) => c.id === settings.channel)) settings.channel = 'all';
   return settings;
@@ -130,6 +159,7 @@ export function load() {
       v: 1,
       channels,
       videos,
+      saved: normalizeSaved(raw.saved),
       settings: normalizeSettings(raw.settings, channels)
     };
   } catch (_) {
@@ -146,6 +176,7 @@ export function importState(raw, baseSettings) {
     v: 1,
     channels,
     videos,
+    saved: normalizeSaved(raw && raw.saved),
     settings: normalizeSettings(merged, channels)
   };
 }
@@ -209,6 +240,42 @@ export function restoreChannel(state, snapshot) {
   state.videos[snapshot.channel.id] = JSON.parse(JSON.stringify(Array.isArray(snapshot.videos) ? snapshot.videos : []));
   if (snapshot.wasSelected) state.settings.channel = snapshot.channel.id;
   return true;
+}
+
+export function isSaved(state, videoId) {
+  return Array.isArray(state.saved) && state.saved.some((s) => s.videoId === videoId);
+}
+
+export function toggleSaved(state, channel, video, nowIso = new Date().toISOString()) {
+  if (!Array.isArray(state.saved)) state.saved = [];
+  const idx = state.saved.findIndex((s) => s.videoId === video.id);
+  if (idx !== -1) {
+    state.saved.splice(idx, 1);
+    return false;
+  }
+  state.saved.unshift({
+    channelId: channel.id,
+    channelTitle: channel.title,
+    videoId: video.id,
+    title: video.title,
+    published: normalizeIso(video.published) || '',
+    views: Number(video.views) || 0,
+    thumb: safeThumbUrl(video.thumb, video.id),
+    savedAt: normalizeIso(nowIso) || new Date().toISOString()
+  });
+  return true;
+}
+
+export function setChannelGroup(state, id, group) {
+  const channel = state.channels.find((c) => c.id === id);
+  if (!channel) return false;
+  channel.group = normalizeGroupName(group);
+  return true;
+}
+
+export function channelGroups(state) {
+  const groups = [...new Set(state.channels.map((c) => c.group).filter(Boolean))];
+  return groups.sort((a, b) => a.localeCompare(b, 'ka'));
 }
 
 export function addVideos(state, id, items, opts = {}) {

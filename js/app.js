@@ -5,6 +5,7 @@ const $ = (sel) => document.querySelector(sel);
 const TTL = 10 * 60 * 1000;
 const addDialog = $('#add-dialog');
 const channelDialog = $('#channel-dialog');
+const groupDialog = $('#group-dialog');
 
 let state = S.load();
 let busy = false;
@@ -96,6 +97,8 @@ async function apiBatch(ids) {
 
 let channelQuery = '';
 let managingChannels = false;
+let channelGroupFilter = 'all';
+let groupTargetId = null;
 
 function syncManageMode() {
   for (const list of document.querySelectorAll('.channel-list')) {
@@ -153,6 +156,23 @@ function buildChannelRow(channel) {
     render(true);
   });
 
+  const groupBtn = el('button', 'channel-group-btn');
+  groupBtn.type = 'button';
+  groupBtn.dataset.groupChannelId = channel.id;
+  groupBtn.title = `ჯგუფი: ${channel.group || 'უჯგუფო'}`;
+  groupBtn.setAttribute('aria-label', `ჯგუფის შეცვლა: ${channel.title}`);
+  const groupIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  groupIcon.setAttribute('class', 'icon icon-sm');
+  groupIcon.setAttribute('aria-hidden', 'true');
+  const groupUse = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  groupUse.setAttribute('href', '#i-tag');
+  groupIcon.append(groupUse);
+  groupBtn.append(groupIcon);
+  groupBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    openGroupDialog(channel);
+  });
+
   const remove = el('button', 'channel-remove');
   remove.type = 'button';
   remove.dataset.removeChannelId = channel.id;
@@ -187,21 +207,47 @@ function buildChannelRow(channel) {
       }
     });
   });
-  row.append(select, remove);
+  row.append(select, groupBtn, remove);
   return row;
+}
+
+function appendGroupHeading(container, label, count) {
+  const head = el('div', 'channel-group-head');
+  head.append(el('span', null, label), el('span', 'k', String(count)));
+  container.append(head);
 }
 
 function renderChannelList(container, query) {
   container.textContent = '';
   container.append(buildAllRow());
   const q = query.trim().toLowerCase();
-  const channels = q ? state.channels.filter((c) => c.title.toLowerCase().includes(q)) : state.channels;
-  for (const channel of channels) container.append(buildChannelRow(channel));
+  let channels = q ? state.channels.filter((c) => c.title.toLowerCase().includes(q)) : state.channels;
+  if (channelGroupFilter === '__ungrouped__') channels = channels.filter((c) => !c.group);
+  else if (channelGroupFilter !== 'all') channels = channels.filter((c) => c.group === channelGroupFilter);
   if (!state.channels.length) {
     container.append(el('p', 'channel-empty', 'ჯერ არხი არ გაქვს — დაამატე პირველი ზედა ღილაკით.'));
-  } else if (!channels.length) {
-    container.append(el('p', 'channel-empty', 'არხი ვერ მოიძებნა.'));
+    return;
   }
+  if (!channels.length) {
+    container.append(el('p', 'channel-empty', 'ამ ფილტრით არხი ვერ მოიძებნა.'));
+    return;
+  }
+  const groups = S.channelGroups(state);
+  if (!q && channelGroupFilter === 'all' && groups.length) {
+    for (const group of groups) {
+      const items = channels.filter((c) => c.group === group);
+      if (!items.length) continue;
+      appendGroupHeading(container, group, items.length);
+      for (const channel of items) container.append(buildChannelRow(channel));
+    }
+    const ungrouped = channels.filter((c) => !c.group);
+    if (ungrouped.length) {
+      appendGroupHeading(container, 'უჯგუფო', ungrouped.length);
+      for (const channel of ungrouped) container.append(buildChannelRow(channel));
+    }
+    return;
+  }
+  for (const channel of channels) container.append(buildChannelRow(channel));
 }
 
 function syncChannelFades() {
@@ -213,13 +259,44 @@ function syncChannelFades() {
   }
 }
 
+function renderGroupControls(groups) {
+  const ungroupedCount = state.channels.filter((c) => !c.group).length;
+  for (const id of ['#channel-group-filter', '#channel-group-filter-sheet']) {
+    const sel = $(id);
+    if (!sel) continue;
+    sel.textContent = '';
+    sel.append(new Option('ყველა ჯგუფი', 'all'));
+    for (const group of groups) sel.append(new Option(group, group));
+    if (ungroupedCount) sel.append(new Option(`უჯგუფო (${ungroupedCount})`, '__ungrouped__'));
+    sel.value = channelGroupFilter;
+  }
+  const dl = $('#group-options');
+  dl.textContent = '';
+  for (const group of groups) {
+    const option = document.createElement('option');
+    option.value = group;
+    dl.append(option);
+  }
+}
+
 function renderChannels() {
+  const groups = S.channelGroups(state);
+  if (channelGroupFilter !== 'all' && channelGroupFilter !== '__ungrouped__' && !groups.includes(channelGroupFilter)) {
+    channelGroupFilter = 'all';
+  }
+  if (channelGroupFilter === '__ungrouped__' && !state.channels.some((c) => !c.group)) {
+    channelGroupFilter = 'all';
+  }
   renderChannelList($('#channels'), channelQuery);
   renderChannelList($('#channels-mobile'), channelQuery);
   $('#chan-count').textContent = state.channels.length;
   const many = state.channels.length > 7;
   $('#channel-filter-wrap').hidden = !many;
   $('#channel-search-wrap').hidden = !many;
+  const showGroups = groups.length > 0;
+  $('#channel-group-filter-wrap').hidden = !showGroups;
+  $('#channel-group-filter-sheet-wrap').hidden = !showGroups;
+  renderGroupControls(groups);
   const current = state.settings.channel === 'all'
     ? null
     : state.channels.find((c) => c.id === state.settings.channel);
@@ -251,6 +328,7 @@ function closeDialog(dialog) {
       syncManageMode();
     }
   }
+  if (dialog === groupDialog) groupTargetId = null;
 }
 function openAddDialog() {
   setAddError('');
@@ -267,11 +345,39 @@ function openChannelDialog() {
   requestAnimationFrame(syncChannelFades);
 }
 
+function setGroupError(msg) {
+  const box = $('#group-error');
+  box.textContent = msg || '';
+  box.hidden = !msg;
+  $('#group-input').setAttribute('aria-invalid', msg ? 'true' : 'false');
+}
+
+function openGroupDialog(channel) {
+  groupTargetId = channel.id;
+  setGroupError('');
+  $('#group-input').value = channel.group || '';
+  openDialog(groupDialog);
+  requestAnimationFrame(() => {
+    const input = $('#group-input');
+    input.focus();
+    input.select();
+  });
+}
+
 function resetFilters() {
   setChannelQuery('');
+  channelGroupFilter = 'all';
   state.settings.onlyNew = false;
   state.settings.q = '';
   state.settings.channel = 'all';
+  persistSoon();
+  render(true);
+}
+
+function setView(view) {
+  const next = view === 'saved' ? 'saved' : 'feed';
+  if ((state.settings.view || 'feed') === next) return;
+  state.settings.view = next;
   persistSoon();
   render(true);
 }
@@ -323,6 +429,8 @@ function loadMore() {
 
 function buildCard(channel, video, index) {
   const isNew = S.isNew(channel, video);
+  const trackedChannel = state.channels.some((c) => c.id === channel.id) && (state.videos[channel.id] || []).some((v) => v.id === video.id);
+  const saved = S.isSaved(state, video.id);
   const card = el('li', `card ${isNew ? 'is-new' : 'is-seen'}`);
   const watch = `https://www.youtube.com/watch?v=${video.id}`;
 
@@ -351,7 +459,10 @@ function buildCard(channel, video, index) {
   const chLine = el('p', 'ch');
   const chBtn = el('button', 'ch-btn', channel.title);
   chBtn.type = 'button';
-  chBtn.title = state.settings.channel === channel.id ? 'ყველა არხის ჩვენება' : `გაფილტვრა: ${channel.title}`;
+  chBtn.disabled = !state.channels.some((c) => c.id === channel.id);
+  chBtn.title = chBtn.disabled
+    ? 'არხი წაშლილია'
+    : state.settings.channel === channel.id ? 'ყველა არხის ჩვენება' : `გაფილტვრა: ${channel.title}`;
   chBtn.addEventListener('click', () => {
     state.settings.channel = state.settings.channel === channel.id ? 'all' : channel.id;
     persistSoon();
@@ -373,15 +484,40 @@ function buildCard(channel, video, index) {
   meta.append(el('span', null, `${(Number(video.views) || 0).toLocaleString('ka-GE')} ნახვა`));
   const mark = el('button', 'mark', isNew ? 'ვნახე' : '✓ ნანახია');
   mark.type = 'button';
+  mark.disabled = !trackedChannel;
   mark.dataset.seen = isNew ? '0' : '1';
   mark.dataset.channelId = channel.id;
   mark.dataset.videoId = video.id;
   mark.setAttribute('aria-pressed', String(!isNew));
-  mark.title = isNew ? 'ნანახად მონიშვნა' : 'ნანახიდან მოხსნა';
+  mark.title = !trackedChannel ? 'ვიდეო არხის მიმდინარე სიაში აღარ არის' : isNew ? 'ნანახად მონიშვნა' : 'ნანახიდან მოხსნა';
   mark.setAttribute('aria-label', `${isNew ? 'ნანახად მონიშნე' : 'ნანახიდან მოხსენი'}: ${video.title}`);
   mark.addEventListener('click', () => {
-    S.toggleSeen(state, channel.id, video.id);
+    const changed = S.toggleSeen(state, channel.id, video.id);
+    if (!changed) {
+      toast('ვიდეო ვეღარ მოინიშნა — არხის მიმდინარე სიაში აღარ არის');
+      return;
+    }
     persistSoon();
+    render();
+  });
+  const save = el('button', 'save');
+  save.type = 'button';
+  save.dataset.channelId = channel.id;
+  save.dataset.videoId = video.id;
+  save.setAttribute('aria-pressed', String(saved));
+  save.title = saved ? 'შენახულიდან წაშლა' : 'შენახვა Watch Later-ში';
+  save.setAttribute('aria-label', `${saved ? 'შენახულიდან წაშალე' : 'შეინახე Watch Later-ში'}: ${video.title}`);
+  const saveIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  saveIcon.setAttribute('class', 'icon icon-sm');
+  saveIcon.setAttribute('aria-hidden', 'true');
+  const saveUse = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  saveUse.setAttribute('href', '#i-bookmark');
+  saveIcon.append(saveUse);
+  save.append(saveIcon);
+  save.addEventListener('click', () => {
+    const nowSaved = S.toggleSaved(state, channel, video);
+    persistSoon();
+    toast(nowSaved ? 'შენახულია Watch Later-ში' : 'ამოღებულია შენახულიდან');
     render();
   });
   const copy = el('button', 'copy');
@@ -406,7 +542,7 @@ function buildCard(channel, video, index) {
 
   // ღილაკები ცალკე ზოლში — ყოველთვის ერთ ხაზზე, meta-ს ტექსტს აღარ უზიარებს ადგილს
   const acts = el('div', 'card-acts');
-  acts.append(mark, copy);
+  acts.append(mark, save, copy);
 
   body.append(meta, acts);
   card.append(shot, body);
@@ -448,7 +584,16 @@ function renderVideos(resetPaging = false) {
   setupMoreObserver(page.hasMore);
 
   if (!rows.length) {
-    if (!state.channels.length) setStatus('ჯერ არხი არ გაქვს — დაამატე პირველი და აქ მხოლოდ მისი ახალი ვიდეოები გამოჩნდება.', 'empty', [{ label: 'არხის დამატება', onClick: openAddDialog }]);
+    if (state.settings.view === 'saved') {
+      const hasFilters = state.settings.onlyNew || state.settings.q.trim() || state.settings.channel !== 'all';
+      const msg = hasFilters
+        ? 'შენახულ ვიდეოებში ამ ფილტრით ვერაფერი მოიძებნა.'
+        : 'ჯერ არაფერი გაქვს შენახული — ნაკადში ბარათზე სანიშნეს დააჭირე.';
+      const actions = [];
+      if (hasFilters) actions.push({ label: 'ფილტრების გასუფთავება', onClick: resetFilters });
+      actions.push({ label: 'ნაკადზე დაბრუნება', onClick: () => setView('feed') });
+      setStatus(msg, 'empty', actions);
+    } else if (!state.channels.length) setStatus('ჯერ არხი არ გაქვს — დაამატე პირველი და აქ მხოლოდ მისი ახალი ვიდეოები გამოჩნდება.', 'empty', [{ label: 'არხის დამატება', onClick: openAddDialog }]);
     else {
       const msg = state.settings.onlyNew
         ? 'ახალი ვიდეო ჯერ არ არის. გამორთე „მხოლოდ ახალი“ ძველის სანახავად.'
@@ -463,8 +608,9 @@ function renderVideos(resetPaging = false) {
 function captureFocus() {
   const active = document.activeElement;
   if (!active || !active.dataset) return null;
-  if (active.classList.contains('mark') && active.dataset.videoId && active.dataset.channelId) {
-    return { sel: `.mark[data-channel-id="${CSS.escape(active.dataset.channelId)}"][data-video-id="${CSS.escape(active.dataset.videoId)}"]` };
+  if ((active.classList.contains('mark') || active.classList.contains('save')) && active.dataset.videoId && active.dataset.channelId) {
+    const kind = active.classList.contains('save') ? 'save' : 'mark';
+    return { sel: `.${kind}[data-channel-id="${CSS.escape(active.dataset.channelId)}"][data-video-id="${CSS.escape(active.dataset.videoId)}"]` };
   }
   if (active.dataset.channelId) {
     return { sel: `[data-channel-id="${CSS.escape(active.dataset.channelId)}"]` };
@@ -484,23 +630,37 @@ function render(resetPaging = false) {
   const badge = $('#unread');
   badge.hidden = !scopeUnread;
   badge.textContent = String(scopeUnread);
-  document.title = `${totalUnread ? `(${totalUnread}) ` : ''}ჩემი არხები`;
+  const savedView = state.settings.view === 'saved';
+  const savedCount = Array.isArray(state.saved) ? state.saved.length : 0;
+  document.title = savedView
+    ? `${savedCount ? `(${savedCount}) ` : ''}შენახული — ჩემი არხები`
+    : `${totalUnread ? `(${totalUnread}) ` : ''}ჩემი არხები`;
+  for (const tab of document.querySelectorAll('.feed-tab')) {
+    tab.setAttribute('aria-pressed', String((tab.dataset.view === 'saved') === savedView));
+  }
+  const savedBadge = $('#saved-count');
+  savedBadge.hidden = !savedCount;
+  savedBadge.textContent = String(savedCount);
   $('#only-new').checked = state.settings.onlyNew;
   $('#search').value = state.settings.q;
   const current = state.settings.channel === 'all'
     ? null
     : state.channels.find((c) => c.id === state.settings.channel);
-  $('#feed-scope').textContent = current ? current.title : 'ყველა არხი';
+  $('#feed-scope').textContent = savedView
+    ? (current ? `შენახული: ${current.title}` : 'შენახული ვიდეოები')
+    : (current ? current.title : 'ყველა არხი');
   const refreshed = state.settings.lastRefreshAt ? H.relTime(state.settings.lastRefreshAt) : '';
   $('#last-refresh').textContent = refreshed ? `განახლდა ${refreshed}` : 'ჯერ არ განახლებულა';
   const markLabel = state.settings.channel === 'all' ? 'ყველა ნანახად' : 'არხი ნანახად';
-  const markAria = state.settings.channel === 'all'
-    ? 'ყველა ვიდეო ნანახად მონიშნე'
-    : 'ამ არხის ყველა ვიდეო ნანახად მონიშნე';
+  const markAria = savedView
+    ? 'შენახულ ხედში მიუწვდომელია'
+    : state.settings.channel === 'all'
+      ? 'ყველა ვიდეო ნანახად მონიშნე'
+      : 'ამ არხის ყველა ვიდეო ნანახად მონიშნე';
   for (const [btnId, labelId] of [['#mark-all', '#mark-all-label'], ['#mark-all-mobile', '#mark-all-mobile-label']]) {
     const btn = $(btnId);
     if (!btn) continue;
-    btn.disabled = scopeUnread === 0;
+    btn.disabled = savedView || scopeUnread === 0;
     btn.setAttribute('aria-label', markAria);
     const label = $(labelId);
     if (label) label.textContent = markLabel;
@@ -678,12 +838,44 @@ $('#manage-channels').addEventListener('click', toggleManageMode);
 $('#manage-channels-sheet').addEventListener('click', toggleManageMode);
 $('#channel-filter').addEventListener('input', (event) => setChannelQuery(event.target.value));
 $('#channel-search').addEventListener('input', (event) => setChannelQuery(event.target.value));
+for (const selId of ['#channel-group-filter', '#channel-group-filter-sheet']) {
+  const sel = $(selId);
+  if (!sel) continue;
+  sel.addEventListener('change', (event) => {
+    channelGroupFilter = event.target.value;
+    renderChannels();
+  });
+}
+document.querySelectorAll('.feed-tab').forEach((tab) => {
+  tab.addEventListener('click', () => setView(tab.dataset.view));
+});
+
+$('#group-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!groupTargetId) { closeDialog(groupDialog); return; }
+  const target = state.channels.find((c) => c.id === groupTargetId);
+  if (!target) {
+    setGroupError('არხი ვერ მოიძებნა.');
+    return;
+  }
+  const raw = $('#group-input').value;
+  const focusId = groupTargetId;
+  S.setChannelGroup(state, groupTargetId, raw);
+  persistNow();
+  closeDialog(groupDialog);
+  render(true);
+  const btn = [...document.querySelectorAll('.channel-group-btn')].find((n) =>
+    n.dataset.groupChannelId === focusId && n.getClientRects().length
+  );
+  if (btn) btn.focus({ preventScroll: true });
+  toast(raw.trim() ? 'ჯგუფი შენახულია' : 'არხი უჯგუფოა');
+});
 document.querySelectorAll('.channel-list').forEach((list) => {
   list.addEventListener('scroll', syncChannelFades, { passive: true });
 });
 addEventListener('resize', syncChannelFades);
 
-for (const dialog of [addDialog, channelDialog]) {
+for (const dialog of [addDialog, channelDialog, groupDialog]) {
   if (!dialog) continue;
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) closeDialog(dialog);
@@ -704,6 +896,7 @@ channelDialog.addEventListener('close', () => {
 $('#refresh').addEventListener('click', () => refresh(true));
 
 function markAllSeen() {
+  if (state.settings.view === 'saved') return;
   const ids = S.channelIds(state);
   if (!ids.length || S.unread(state, state.settings.channel) === 0) return;
   const snapshot = H.snapshotSeenState(state, ids);
@@ -859,6 +1052,7 @@ document.addEventListener('keydown', (event) => {
   const active = document.activeElement;
   const typing = !!(active && /^(INPUT|TEXTAREA)$/.test(active.tagName));
   if (event.key === 'Escape') {
+    if (groupDialog.open) { closeDialog(groupDialog); return; }
     if (addDialog.open) { closeDialog(addDialog); return; }
     if (channelDialog.open) { closeDialog(channelDialog); return; }
     const more = $('#toolbar-more');
@@ -872,7 +1066,7 @@ document.addEventListener('keydown', (event) => {
   if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.key === '/') { event.preventDefault(); openSearch(); return; }
   if (event.code === 'KeyR' || event.key.toLowerCase() === 'r') { refresh(true); return; }
-  if ((event.code === 'KeyM' || event.key.toLowerCase() === 'm') && S.unread(state, state.settings.channel) > 0) {
+  if ((event.code === 'KeyM' || event.key.toLowerCase() === 'm') && state.settings.view !== 'saved' && S.unread(state, state.settings.channel) > 0) {
     markAllSeen();
     return;
   }

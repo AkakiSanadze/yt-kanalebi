@@ -103,6 +103,59 @@ test('restoreChannel refuses duplicate id and detachChannel rejects unknown ids'
   assert.equal(s.channels.length, 1);
 });
 
+test('toggleSaved snapshots a video and removes it on second toggle', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1', title: 'Tech' });
+  S.addVideos(s, 'UC1', [{ id: 'v1', title: 'One', published: '2026-12-01T00:00:00Z', views: 5 }]);
+  const ch = s.channels[0];
+  const video = s.videos.UC1[0];
+  assert.equal(S.isSaved(s, 'v1'), false);
+  assert.equal(S.toggleSaved(s, ch, video, '2026-12-12T00:00:00Z'), true);
+  assert.equal(S.isSaved(s, 'v1'), true);
+  assert.equal(s.saved.length, 1);
+  assert.equal(s.saved[0].channelTitle, 'Tech');
+  assert.equal(s.saved[0].savedAt, '2026-12-12T00:00:00.000Z');
+  assert.equal(S.toggleSaved(s, ch, video), false);
+  assert.equal(s.saved.length, 0);
+});
+
+test('load normalizes saved snapshots and saved view', () => {
+  localStorage.setItem('ytk.v1', JSON.stringify({
+    v: 1,
+    channels: [{ id: 'UC1', title: 'Tech', group: '  ტექნოლოგია ' }],
+    videos: {},
+    settings: { view: 'saved' },
+    saved: [
+      { channelId: 'UC1', channelTitle: 'Tech', videoId: 'v1', title: 'One', published: '2026-12-01T00:00:00Z', views: '7', thumb: 'http://evil/x' },
+      { videoId: 'v1' },
+      {}
+    ]
+  }));
+  const s = S.load();
+  assert.equal(s.settings.view, 'saved');
+  assert.equal(s.channels[0].group, 'ტექნოლოგია');
+  assert.equal(s.saved.length, 1);
+  assert.equal(s.saved[0].views, 7);
+  assert.ok(s.saved[0].thumb.includes('ytimg.com'));
+});
+
+test('channel groups normalize, assign and list unique sorted names', () => {
+  localStorage.removeItem('ytk.v1');
+  const s = S.load();
+  S.addChannel(s, { id: 'UC1', title: 'A', group: '  ტექნოლოგია   და  კოდი ' });
+  S.addChannel(s, { id: 'UC2', title: 'B', group: 'ახალი ამბები' });
+  S.addChannel(s, { id: 'UC3', title: 'C' });
+  S.addChannel(s, { id: 'UC4', title: 'D', group: 'ტექნოლოგია და კოდი' });
+  assert.equal(s.channels[0].group, 'ტექნოლოგია და კოდი');
+  const expected = ['ახალი ამბები', 'ტექნოლოგია და კოდი'].sort((a, b) => a.localeCompare(b, 'ka'));
+  assert.deepEqual(S.channelGroups(s), expected);
+  assert.equal(S.setChannelGroup(s, 'UC3', ' მუსიკა '), true);
+  assert.equal(s.channels[2].group, 'მუსიკა');
+  S.setChannelGroup(s, 'UC3', 'x'.repeat(60));
+  assert.equal(s.channels[2].group.length, 40);
+  assert.equal(S.setChannelGroup(s, 'missing', 'x'), false);
+});
+
 test('load normalizes channel fields', () => {
   localStorage.setItem('ytk.v1', JSON.stringify({ v: 1, channels: [{ id: 'UC1' }], videos: {}, settings: {} }));
   const s = S.load();

@@ -69,6 +69,36 @@ test('filterRows matches video title and channel title when channel=all', () => 
   assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['v2']);
 });
 
+test('filterRows saved view filters by saved list, channel, query and onlyNew', () => {
+  const s = S.load();
+  S.addChannel(s, { id: 'UC1', title: 'Tech' });
+  S.addChannel(s, { id: 'UC2', title: 'Music' });
+  S.addVideos(s, 'UC1', [
+    { id: 'v1', title: 'JS', published: '2026-12-10T00:00:00Z' },
+    { id: 'v2', title: 'CSS', published: '2026-12-09T00:00:00Z' }
+  ]);
+  S.addVideos(s, 'UC2', [{ id: 'v3', title: 'Song', published: '2026-12-08T00:00:00Z' }]);
+  const ch1 = s.channels[0];
+  const ch2 = s.channels[1];
+  S.toggleSaved(s, ch1, s.videos.UC1[0], '2026-12-12T00:00:00Z');
+  S.toggleSaved(s, ch2, s.videos.UC2[0], '2026-12-13T00:00:00Z');
+  s.settings.view = 'saved';
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['v3', 'v1']);
+
+  s.settings.q = 'js';
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['v1']);
+  s.settings.q = 'music';
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['v3']);
+  s.settings.q = '';
+  s.settings.channel = 'UC1';
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['v1']);
+
+  s.settings.channel = 'all';
+  S.markSeen(s, 'UC1', new Date().toISOString());
+  s.settings.onlyNew = true;
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['v3']);
+});
+
 test('snapshotSeenState and restoreSeenState cleanly undo markChannelSeen', () => {
   const s = S.load();
   S.addChannel(s, { id: 'UC1', title: 'A' });

@@ -70,3 +70,23 @@ test('long channel names wrap to two lines instead of one-line ellipsis', () => 
   assert.match(css, /\.channel-name\{[^}]*line-clamp:2/);
   assert.match(css, /\.channel-name\{[^}]*overflow-wrap:anywhere/);
 });
+
+test('watch later and channel group controls exist', () => {
+  const html = read('index.html');
+  const app = read('js/app.js');
+  const css = read('css/style.css');
+  for (const id of [
+    'view-feed', 'view-saved', 'saved-count',
+    'channel-group-filter', 'channel-group-filter-sheet',
+    'group-dialog', 'group-input', 'group-options'
+  ]) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+  assert.match(html, /id="i-bookmark"/);
+  assert.match(html, /id="i-tag"/);
+  assert.match(app, /toggleSaved/);
+  assert.match(app, /setChannelGroup/);
+  assert.match(app, /channel-group-head/);
+  assert.match(css, /\.feed-tabs\{/);
+  assert.match(css, /\.channel-group-head\{/);
+});

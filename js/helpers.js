@@ -72,6 +72,32 @@ export function filterRows(state) {
   const matchChannel = state.settings.channel === 'all';
   const channelMap = new Map(state.channels.map((c) => [c.id, c]));
   const rows = [];
+
+  if (state.settings.view === 'saved') {
+    for (const saved of state.saved || []) {
+      const channel = channelMap.get(saved.channelId) || {
+        id: saved.channelId,
+        title: saved.channelTitle || 'არხი'
+      };
+      if (!matchChannel && channel.id !== state.settings.channel) continue;
+      const video = {
+        id: saved.videoId,
+        title: saved.title,
+        published: saved.published,
+        views: saved.views,
+        thumb: saved.thumb
+      };
+      if (state.settings.onlyNew) {
+        const tracked = channelMap.get(saved.channelId);
+        if (!tracked || !S.isNew(tracked, video)) continue;
+      }
+      const chMatch = matchChannel && query && channel.title.toLowerCase().includes(query);
+      if (query && !chMatch && !video.title.toLowerCase().includes(query)) continue;
+      rows.push({ channel, video });
+    }
+    return rows;
+  }
+
   for (const id of S.channelIds(state)) {
     const channel = channelMap.get(id);
     if (!channel) continue;
