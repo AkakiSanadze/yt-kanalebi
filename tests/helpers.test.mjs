@@ -36,6 +36,13 @@ test('createDebouncer coalesces calls and flushes immediately on now()', async (
   assert.equal(calls.length, 2);
 });
 
+test('chunk splits ids into fixed-size request batches', () => {
+  assert.equal(H.chunk([], 10).length, 0);
+  assert.deepEqual(H.chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+  assert.equal(H.chunk(Array.from({ length: 100 }, (_, i) => i), 10).length, 10);
+  assert.deepEqual(H.chunk([1, 2], 0), [[1], [2]]);
+});
+
 test('pageRows caps the render window and reports what remains', () => {
   const rows = Array.from({ length: 120 }, (_, i) => ({ video: { id: 'v' + i } }));
   const first = H.pageRows(rows, 40);
