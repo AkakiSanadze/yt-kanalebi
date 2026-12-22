@@ -1,6 +1,6 @@
 'use strict';
 
-const { getVideoMeta, VIDEO_ID_RE } = require('../lib/video-meta.js');
+const { getVideoMeta, getVideoMetaDetailed, VIDEO_ID_RE } = require('../lib/video-meta.js');
 const MAX_IDS = 20;
 
 module.exports = async function (req, res) {
@@ -29,17 +29,27 @@ module.exports = async function (req, res) {
     return send(400, { error: 'BAD_IDS' });
   }
 
+  const debug = new URL(req.url, 'http://localhost').searchParams.get('debug') === '1';
+
   const results = {};
+  const diags = {};
   await Promise.all(ids.map(async (id) => {
     try {
-      results[id] = await getVideoMeta(id);
+      if (debug) {
+        const out = await getVideoMetaDetailed(id);
+        results[id] = out.meta;
+        diags[id] = out.diag;
+      } else {
+        results[id] = await getVideoMeta(id);
+      }
     } catch (_) {
       results[id] = null;
     }
   }));
 
   const allOk = ids.every((id) => results[id]);
-  send(200, { results }, allOk
+  const body = debug ? { results, diag: diags } : { results };
+  send(200, body, allOk
     ? 'public, max-age=300, s-maxage=86400, stale-while-revalidate=604800'
     : 'public, max-age=60, s-maxage=60');
 };
