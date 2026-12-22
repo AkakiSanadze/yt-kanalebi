@@ -261,6 +261,21 @@ button,input{font:inherit}
   background:var(--accent);color:var(--accent-ink);
   font-weight:800;font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;
 }
+.play{
+  position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;z-index:1;
+  display:grid;place-items:center;border-radius:50%;
+  background:rgba(19,16,9,.72);color:#fff;border:1px solid rgba(255,255,255,.35);
+  transition:transform .2s var(--ease),background .2s;
+}
+.play .icon{width:24px;height:24px}
+.badge-short{
+  position:absolute;left:10px;bottom:10px;z-index:2;padding:2px 8px;border-radius:7px;
+  background:rgba(19,16,9,.82);color:#fff;font-size:.62rem;font-weight:800;letter-spacing:.08em;
+}
+.badge-dur{
+  position:absolute;right:10px;bottom:10px;z-index:2;padding:2px 7px;border-radius:7px;
+  background:rgba(19,16,9,.82);color:#fff;font-size:.7rem;font-weight:800;font-variant-numeric:tabular-nums;
+}
 .card.is-seen .shot img{filter:grayscale(.35) brightness(.78);opacity:.92}
 .card-body{padding:var(--s3) var(--s4) var(--s4);display:flex;flex-direction:column;gap:var(--s2);flex:1}
 .ch{margin:0;font-size:.68rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--text-muted)}
@@ -290,6 +305,7 @@ button,input{font:inherit}
 @media(hover:hover){
   .card:hover{transform:translateY(-3px);border-color:var(--line-strong);box-shadow:var(--shadow)}
   .card:hover .shot img{transform:scale(1.04)}
+  .card:hover .play{transform:scale(1.06);background:var(--accent);color:var(--accent-ink)}
 }
 
 /* წამყვანი (პირველი) ბარათი — დიდი ეკრანის ჰერო */
