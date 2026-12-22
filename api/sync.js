@@ -1,6 +1,6 @@
 'use strict';
 
-const { config, sameKey, readDoc, writeDoc, MAX_SERIALIZED } = require('../lib/sync-store.js');
+const { config, sameKey, readDoc, writeDoc, logDebug, MAX_SERIALIZED } = require('../lib/sync-store.js');
 
 async function readJson(req) {
   if (req.body && typeof req.body === 'object') return req.body;
@@ -26,7 +26,13 @@ function validState(state) {
 }
 
 module.exports = async function (req, res) {
-  const send = (code, obj) => {
+  let cfgForLog = null;
+  const reqHeaders = req.headers || {};
+  const send = async (code, obj) => {
+    if (cfgForLog && code !== 200 && code !== 405) {
+      const bytes = Number(reqHeaders['content-length'] || 0) || undefined;
+      await logDebug(cfgForLog, { method: req.method, status: code, error: obj && obj.error, detail: obj && obj.detail, bytes, ua: String(reqHeaders['user-agent'] || '').slice(0, 80) });
+    }
     res.writeHead(code, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
@@ -37,8 +43,8 @@ module.exports = async function (req, res) {
 
   const cfg = config();
   if (!cfg) return send(503, { error: 'SYNC_NOT_CONFIGURED' });
-  const headers = req.headers || {};
-  if (!sameKey(headers['x-sync-key'], cfg.key)) return send(401, { error: 'UNAUTHORIZED' });
+  cfgForLog = cfg;
+  if (!sameKey(reqHeaders['x-sync-key'], cfg.key)) return send(401, { error: 'UNAUTHORIZED' });
 
   if (req.method === 'GET') {
     try {

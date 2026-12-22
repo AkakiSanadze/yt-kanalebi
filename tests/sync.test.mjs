@@ -34,6 +34,9 @@ function makeGithub(initial = null) {
   const store = { doc: initial, sha: initial ? 'sha-1' : null, n: 1, calls: [] };
   const fetchImpl = async (url, opts = {}) => {
     store.calls.push({ url, opts });
+    if (url.includes('debug.json')) {
+      return { ok: false, status: 404, json: async () => ({}) };
+    }
     const method = (opts.method || 'GET').toUpperCase();
     if (method === 'GET') {
       if (!store.doc) return { ok: false, status: 404, json: async () => ({}) };
@@ -129,7 +132,7 @@ test('api/sync PUT with stale rev returns 409 with the remote state', async () =
     assert.equal(r.json.error, 'CONFLICT');
     assert.equal(r.json.rev, 2);
     assert.deepEqual(r.json.state, STATE);
-    assert.equal(gh.store.calls.filter((c) => c.opts.method === 'PUT').length, 0);
+    assert.equal(gh.store.calls.filter((c) => c.opts.method === 'PUT' && c.url.includes('state.json')).length, 0);
   } finally { clearEnv(); }
 });
 
@@ -173,6 +176,6 @@ test('api/sync validates body, size and methods', async () => {
     const r4 = await runSync(keyed('POST', { rev: 0, state: STATE }), gh.fetchImpl);
     assert.equal(r4.status, 405);
     assert.equal(r4.json.error, 'METHOD_NOT_ALLOWED');
-    assert.equal(gh.store.calls.length, 0);
+    assert.equal(gh.store.calls.filter((c) => c.url.includes('state.json')).length, 0);
   } finally { clearEnv(); }
 });
