@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const handler = require('../api/feed.js');
 const batchHandler = require('../api/feeds.js');
+const metaHandler = require('../api/meta.js');
 const XML = fs.readFileSync(path.join(process.cwd(), 'tests', 'fixtures', 'feed.xml'), 'utf8');
 
 function mockRes() {
@@ -228,4 +229,57 @@ test('api/feeds dedupes ids and uses the long cache when every channel succeeds'
   assert.deepEqual(Object.keys(r.json.results), [id]);
   assert.equal(r.json.results[id].ok, true);
   assert.match(r.headers['Cache-Control'], /s-maxage=600/);
+});
+
+async function runMeta(req, fetchImpl) {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = fetchImpl;
+  const res = mockRes();
+  try {
+    await metaHandler(req, res);
+    return { status: res.status, headers: res.headers, json: JSON.parse(res.body) };
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+test('api/meta rejects non-GET and malformed id lists', async () => {
+  const r1 = await runMeta({ method: 'POST', url: '/?ids=aaabbbcccdd' }, () => { throw new Error('unexpected'); });
+  assert.equal(r1.status, 405);
+  assert.equal(r1.json.error, 'METHOD_NOT_ALLOWED');
+
+  const tooMany = Array.from({ length: 21 }, (_, i) => 'vid' + String(i).padStart(8, '0')).join(',');
+  for (const q of ['', 'ids=', 'ids=short', 'ids=' + tooMany]) {
+    const r = await runMeta({ method: 'GET', url: '/?' + q }, () => { throw new Error('unexpected'); });
+    assert.equal(r.status, 400);
+    assert.equal(r.json.error, 'BAD_IDS');
+  }
+});
+
+test('api/meta fetches player data per unique id and returns durations with long cache', async () => {
+  const calls = [];
+  const r = await runMeta({ method: 'GET', url: '/?ids=aaabbbcccdd,aaabbbcccdd,eeefffggghh' }, async (url, opts) => {
+    calls.push({ url, opts });
+    const seconds = opts.body.includes('eeefffggghh') ? '46' : '319';
+    return { ok: true, status: 200, json: async () => ({ videoDetails: { lengthSeconds: seconds } }) };
+  });
+  assert.equal(r.status, 200);
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].url, /youtubei\/v1\/player/);
+  assert.equal(calls[0].opts.method, 'POST');
+  assert.match(calls[0].opts.body, /"videoId":"aaabbbcccdd"/);
+  assert.equal(r.json.results.aaabbbcccdd.duration, 319);
+  assert.equal(r.json.results.eeefffggghh.duration, 46);
+  assert.match(r.headers['Cache-Control'], /s-maxage=86400/);
+});
+
+test('api/meta isolates failures per id', async () => {
+  const r = await runMeta({ method: 'GET', url: '/?ids=aaabbbcccdd,eeefffggghh' }, async (url, opts) => {
+    if (opts.body.includes('eeefffggghh')) throw new Error('boom');
+    return { ok: true, status: 200, json: async () => ({ videoDetails: { lengthSeconds: '319' } }) };
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.results.aaabbbcccdd.duration, 319);
+  assert.equal(r.json.results.eeefffggghh, null);
+  assert.match(r.headers['Cache-Control'], /s-maxage=60\b/);
 });
