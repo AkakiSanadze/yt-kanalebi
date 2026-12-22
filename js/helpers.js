@@ -27,6 +27,16 @@ export function relTime(iso, nowMs = Date.now()) {
   return new Date(ts).toLocaleDateString('ka-GE');
 }
 
+export function formatDuration(raw) {
+  const total = Math.floor(Number(raw));
+  if (!Number.isFinite(total) || total <= 0) return '';
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const two = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+}
+
 export const PAGE_SIZE = 40;
 
 export function chunk(items, size) {

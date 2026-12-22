@@ -139,3 +139,17 @@ test('timeoutSignal falls back to AbortController when AbortSignal.timeout is mi
     AbortSignal.timeout = original;
   }
 });
+
+test('formatDuration formats m:ss and h:mm:ss and hides unknown', () => {
+  assert.equal(H.formatDuration(46), '0:46');
+  assert.equal(H.formatDuration(90), '1:30');
+  assert.equal(H.formatDuration(319), '5:19');
+  assert.equal(H.formatDuration(3599), '59:59');
+  assert.equal(H.formatDuration(3600), '1:00:00');
+  assert.equal(H.formatDuration(3723), '1:02:03');
+  assert.equal(H.formatDuration('319'), '5:19');
+  assert.equal(H.formatDuration(0), '');
+  assert.equal(H.formatDuration(-5), '');
+  assert.equal(H.formatDuration(undefined), '');
+  assert.equal(H.formatDuration('abc'), '');
+});
