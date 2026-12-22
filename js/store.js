@@ -387,3 +387,119 @@ export function setVideoMeta(state, videoId, duration) {
   }
   return changed;
 }
+
+function preferText(a, b) {
+  const x = String(a || '').trim();
+  const y = String(b || '').trim();
+  if (!x) return y;
+  if (!y) return x;
+  return x >= y ? x : y;
+}
+
+function newerIso(a, b) {
+  if (!a) return b || null;
+  if (!b) return a;
+  return a >= b ? a : b;
+}
+
+function earlierIso(a, b) {
+  if (!a) return b || '';
+  if (!b) return a;
+  return a <= b ? a : b;
+}
+
+function mergeGroup(a, b) {
+  const atA = a.groupAt || '';
+  const atB = b.groupAt || '';
+  if (atA > atB) return { group: a.group || '', groupAt: a.groupAt || null };
+  if (atB > atA) return { group: b.group || '', groupAt: b.groupAt || null };
+  const group = (a.group || '') >= (b.group || '') ? (a.group || '') : (b.group || '');
+  return { group, groupAt: a.groupAt || b.groupAt || null };
+}
+
+function mergeChannel(a, b) {
+  const seenSet = new Set([...(a.seenIds || []), ...(b.seenIds || [])]);
+  const unseenSet = new Set([...(a.unseenIds || []), ...(b.unseenIds || [])]);
+  for (const id of seenSet) unseenSet.delete(id);
+  return {
+    id: a.id,
+    title: preferText(a.title, b.title) || a.id,
+    url: a.url || b.url,
+    ...mergeGroup(a, b),
+    addedAt: earlierIso(a.addedAt, b.addedAt),
+    lastSeenAt: newerIso(a.lastSeenAt, b.lastSeenAt),
+    seenIds: [...seenSet].sort(),
+    unseenIds: [...unseenSet].sort()
+  };
+}
+
+function mergeVideo(a, b) {
+  return {
+    id: a.id,
+    title: preferText(a.title, b.title) || a.id,
+    published: earlierIso(a.published, b.published),
+    views: Math.max(Number(a.views) || 0, Number(b.views) || 0),
+    thumb: preferText(a.thumb, b.thumb),
+    duration: Math.max(normalizeDuration(a.duration), normalizeDuration(b.duration)),
+    short: !!(a.short || b.short)
+  };
+}
+
+function mergeSaved(a, b) {
+  return {
+    channelId: a.channelId || b.channelId || '',
+    channelTitle: preferText(a.channelTitle, b.channelTitle) || 'არხი',
+    videoId: a.videoId,
+    title: preferText(a.title, b.title) || a.videoId,
+    published: earlierIso(a.published, b.published),
+    views: Math.max(Number(a.views) || 0, Number(b.views) || 0),
+    thumb: preferText(a.thumb, b.thumb),
+    duration: Math.max(normalizeDuration(a.duration), normalizeDuration(b.duration)),
+    short: !!(a.short || b.short),
+    savedAt: earlierIso(a.savedAt, b.savedAt)
+  };
+}
+
+export function mergeStates(local, remote) {
+  const left = local || blank();
+  const right = remote && typeof remote === 'object' ? remote : blank();
+
+  const chMap = new Map();
+  for (const c of left.channels || []) if (c && c.id) chMap.set(c.id, c);
+  for (const c of right.channels || []) {
+    if (!c || typeof c.id !== 'string' || !c.id) continue;
+    chMap.set(c.id, chMap.has(c.id) ? mergeChannel(chMap.get(c.id), c) : c);
+  }
+  const channels = [...chMap.values()].sort((a, b) => {
+    const aa = a.addedAt || '';
+    const bb = b.addedAt || '';
+    if (aa !== bb) return aa < bb ? -1 : 1;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+
+  const videos = {};
+  for (const [cid, list] of Object.entries(left.videos || {})) videos[cid] = [...(list || [])];
+  for (const [cid, list] of Object.entries(right.videos || {})) {
+    const map = new Map((videos[cid] || []).map((v) => [v.id, v]));
+    for (const v of list || []) {
+      if (!v || typeof v.id !== 'string' || !v.id) continue;
+      map.set(v.id, map.has(v.id) ? mergeVideo(map.get(v.id), v) : v);
+    }
+    videos[cid] = [...map.values()];
+  }
+
+  const savedMap = new Map();
+  for (const s of left.saved || []) if (s && s.videoId) savedMap.set(s.videoId, s);
+  for (const s of right.saved || []) {
+    if (!s || typeof s.videoId !== 'string' || !s.videoId) continue;
+    savedMap.set(s.videoId, savedMap.has(s.videoId) ? mergeSaved(savedMap.get(s.videoId), s) : s);
+  }
+  const saved = [...savedMap.values()].sort((a, b) => {
+    const aa = a.savedAt || '';
+    const bb = b.savedAt || '';
+    if (aa === bb) return 0;
+    return aa < bb ? 1 : -1;
+  });
+
+  return importState({ channels, videos, saved }, left.settings);
+}

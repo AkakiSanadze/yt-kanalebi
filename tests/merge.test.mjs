@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert';
+
+globalThis.localStorage = {
+  _d: {},
+  getItem(k) { return this._d[k] ?? null; },
+  setItem(k, v) { this._d[k] = String(v); },
+  removeItem(k) { delete this._d[k]; }
+};
+
+const S = await import('../js/store.js');
+
+const slim = (s) => ({ channels: s.channels, videos: s.videos, saved: s.saved });
+
+function makeA() {
+  const s = S.load();
+  S.addChannel(s, { id: 'UC1', title: 'Alpha', addedAt: '2026-12-01T00:00:00Z' });
+  S.addChannel(s, { id: 'UC2', title: 'Beta', addedAt: '2026-12-02T00:00:00Z' });
+  S.setChannelGroup(s, 'UC1', 'ტექნო', '2026-12-10T00:00:00Z');
+  S.addVideos(s, 'UC1', [
+    { id: 'v1', title: 'One', published: '2026-12-05T00:00:00Z', views: 10 },
+    { id: 'v2', title: 'Two', published: '2026-12-04T00:00:00Z' }
+  ]);
+  S.markSeen(s, 'UC1', '2026-12-06T00:00:00Z');
+  S.toggleSaved(s, s.channels[0], s.videos.UC1.find((v) => v.id === 'v1'), '2026-12-11T00:00:00Z');
+  return s;
+}
+
+function makeB() {
+  const s = S.load();
+  S.addChannel(s, { id: 'UC2', title: 'Beta', addedAt: '2026-12-02T00:00:00Z' });
+  S.addChannel(s, { id: 'UC3', title: 'Gamma', addedAt: '2026-12-03T00:00:00Z' });
+  S.addChannel(s, { id: 'UC1', title: 'Alpha', addedAt: '2026-12-01T00:00:00Z' });
+  S.setChannelGroup(s, 'UC1', 'კოდი', '2026-12-12T00:00:00Z');
+  S.addVideos(s, 'UC1', [
+    { id: 'v1', title: 'One', published: '2026-12-05T00:00:00Z', views: 50, duration: 319, short: true },
+    { id: 'v3', title: 'Three', published: '2026-12-03T00:00:00Z' }
+  ]);
+  S.markSeen(s, 'UC1', '2026-12-09T00:00:00Z');
+  S.toggleSaved(s, s.channels.find((c) => c.id === 'UC1'), s.videos.UC1.find((v) => v.id === 'v1'), '2026-12-13T00:00:00Z');
+  return s;
+}
+
+test('mergeStates unions channels and resolves group and seen timestamps', () => {
+  const m = S.mergeStates(makeA(), makeB());
+  assert.deepEqual(m.channels.map((c) => c.id), ['UC1', 'UC2', 'UC3']);
+  assert.equal(m.channels[0].group, 'კოდი');
+  assert.equal(m.channels[0].groupAt, '2026-12-12T00:00:00.000Z');
+  assert.equal(m.channels[0].lastSeenAt, '2026-12-09T00:00:00.000Z');
+});
+
+test('mergeStates unions videos and saved entries keeping the richest metadata', () => {
+  const m = S.mergeStates(makeA(), makeB());
+  const byId = new Map(m.videos.UC1.map((v) => [v.id, v]));
+  assert.deepEqual([...byId.keys()].sort(), ['v1', 'v2', 'v3']);
+  assert.equal(byId.get('v1').views, 50);
+  assert.equal(byId.get('v1').duration, 319);
+  assert.equal(byId.get('v1').short, true);
+  assert.equal(m.saved.length, 1);
+  assert.equal(m.saved[0].duration, 319);
+  assert.equal(m.saved[0].short, true);
+  assert.equal(m.saved[0].savedAt, '2026-12-11T00:00:00.000Z');
+});
+
+test('mergeStates is commutative, idempotent and absorbs already-merged states', () => {
+  const a = makeA();
+  const b = makeB();
+  const ab = S.mergeStates(a, b);
+  const ba = S.mergeStates(b, a);
+  assert.deepEqual(slim(ab), slim(ba));
+  assert.deepEqual(slim(S.mergeStates(ab, ab)), slim(ab));
+  assert.deepEqual(slim(S.mergeStates(ab, a)), slim(ab));
+  assert.deepEqual(slim(S.mergeStates(a, null)), slim(S.mergeStates(a, a)));
+});
+
+test('mergeStates drops junk and keeps local settings', () => {
+  const local = S.load();
+  local.settings.q = 'js';
+  local.settings.view = 'saved';
+  S.addChannel(local, { id: 'UC1', title: 'Alpha' });
+  const merged = S.mergeStates(local, {
+    channels: [null, { id: 'UC1', title: '  Alpha ' }, { title: 'no id' }],
+    videos: { UC1: [{ id: 'v1', title: 'One', published: '2026-12-05T00:00:00Z', duration: 12 }, {}, null], ORPHAN: [{ id: 'x' }] },
+    saved: [{ videoId: 'v1', title: 'One' }, { videoId: 'v1' }, null]
+  });
+  assert.equal(merged.channels.length, 1);
+  assert.equal(merged.videos.ORPHAN, undefined);
+  assert.equal(merged.videos.UC1.length, 1);
+  assert.equal(merged.videos.UC1[0].duration, 12);
+  assert.equal(merged.saved.length, 1);
+  assert.equal(merged.settings.q, 'js');
+  assert.equal(merged.settings.view, 'saved');
+});
