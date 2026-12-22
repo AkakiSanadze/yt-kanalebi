@@ -754,6 +754,23 @@ function updateSyncUi(override) {
   if (input && document.activeElement !== input) input.value = syncCfg.key;
 }
 
+function httpErrorCode(res) {
+  const code = (res.data && res.data.error) || 'SYNC_FAILED';
+  const detail = res.data && res.data.detail ? ` ${res.data.detail}` : '';
+  return `${code}${detail} HTTP_${res.status}`;
+}
+
+function syncErrorText(error) {
+  const code = String((error && error.message) || '');
+  const name = String((error && error.name) || '');
+  if (code === 'UNAUTHORIZED') return 'კოდი არასწორია';
+  if (code === 'SYNC_NOT_CONFIGURED') return 'სერვერზე სინქრონიზაცია გამორთულია';
+  if (code === 'SYNC_CONFLICT') return 'კონფლიქტი — სცადე ხელახლა';
+  if (code.startsWith('TOO_LARGE') || code.endsWith('HTTP_413')) return 'მონაცემები ძალიან დიდია სინქრონიზაციისთვის';
+  if (name === 'TimeoutError' || name === 'AbortError' || code === 'Failed to fetch') return 'ინტერნეტმა დააგვიანა — სცადე ხელახლა';
+  return code ? `სინქრონიზაცია ვერ მოხდა (${code})` : 'სინქრონიზაცია ვერ მოხდა';
+}
+
 async function syncRequest(method, body) {
   const res = await fetch('/api/sync', {
     method,
@@ -783,7 +800,7 @@ async function syncNow({ silent = false } = {}) {
     for (let attempt = 0; attempt < 3; attempt++) {
       const got = await syncRequest('GET');
       if (got.status === 401) throw new Error('UNAUTHORIZED');
-      if (got.status !== 200) throw new Error(got.data.error || 'SYNC_FAILED');
+      if (got.status !== 200) throw new Error(httpErrorCode(got));
       const merged = S.mergeStates(state, got.data.state);
       const mergedJson = JSON.stringify(syncPayload(merged));
       const remoteJson = got.data.state === null ? null : JSON.stringify(got.data.state);
@@ -794,7 +811,7 @@ async function syncNow({ silent = false } = {}) {
           applyMerged(S.mergeStates(state, put.data.state));
           continue;
         }
-        if (put.status !== 200) throw new Error(put.data.error || 'SYNC_FAILED');
+        if (put.status !== 200) throw new Error(httpErrorCode(put));
         syncCfg.rev = put.data.rev;
       } else {
         syncCfg.rev = got.data.rev;
@@ -810,8 +827,8 @@ async function syncNow({ silent = false } = {}) {
     }
     throw new Error('SYNC_CONFLICT');
   } catch (error) {
-    updateSyncUi(error && error.message === 'UNAUTHORIZED' ? 'კოდი არასწორია' : 'სინქრონიზაცია ვერ მოხდა');
-    if (!silent) toast('სინქრონიზაცია ვერ მოხდა');
+    updateSyncUi(syncErrorText(error));
+    if (!silent) toast(syncErrorText(error));
   } finally {
     syncing = false;
     if (pendingSync) {

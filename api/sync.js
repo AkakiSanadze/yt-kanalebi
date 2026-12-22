@@ -45,7 +45,7 @@ module.exports = async function (req, res) {
       const doc = await readDoc(cfg);
       return send(200, { rev: doc.rev, state: doc.state });
     } catch (_) {
-      return send(502, { error: 'SYNC_UPSTREAM_ERROR' });
+      return send(502, { error: 'SYNC_UPSTREAM_ERROR', detail: 'READ' });
     }
   }
   if (req.method !== 'PUT') return send(405, { error: 'METHOD_NOT_ALLOWED' });
@@ -65,7 +65,9 @@ module.exports = async function (req, res) {
       return send(409, { error: 'CONFLICT', rev: fresh.rev, state: fresh.state });
     }
     return send(200, { rev: body.rev + 1 });
-  } catch (_) {
-    return send(502, { error: 'SYNC_UPSTREAM_ERROR' });
+  } catch (e) {
+    const detail = String((e && e.message) || e || '').slice(0, 60);
+    console.error('sync upstream error:', detail);
+    return send(502, { error: 'SYNC_UPSTREAM_ERROR', detail });
   }
 };
