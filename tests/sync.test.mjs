@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
+import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -30,22 +31,32 @@ function mockRes() {
   };
 }
 
-function makeGithub(initial = null) {
-  const store = { doc: initial, sha: initial ? 'sha-1' : null, n: 1, calls: [] };
+function makeGithub(initial = null, options = {}) {
+  const store = {
+    doc: initial ? Buffer.from(initial, 'utf8') : null,
+    sha: initial ? 'sha-1' : null,
+    n: 1,
+    calls: []
+  };
   const fetchImpl = async (url, opts = {}) => {
     store.calls.push({ url, opts });
     if (url.includes('debug.json')) {
       return { ok: false, status: 404, json: async () => ({}) };
     }
+    if (url.includes('/git/blobs/')) {
+      if (!store.doc) return { ok: false, status: 404, json: async () => ({}) };
+      return { ok: true, status: 200, arrayBuffer: async () => store.doc.buffer.slice(store.doc.byteOffset, store.doc.byteOffset + store.doc.byteLength) };
+    }
     const method = (opts.method || 'GET').toUpperCase();
     if (method === 'GET') {
       if (!store.doc) return { ok: false, status: 404, json: async () => ({}) };
-      return { ok: true, status: 200, json: async () => ({ content: Buffer.from(store.doc).toString('base64'), sha: store.sha }) };
+      const content = options.omitContent ? '' : store.doc.toString('base64');
+      return { ok: true, status: 200, json: async () => ({ content, sha: store.sha }) };
     }
     if (method === 'PUT') {
       const body = JSON.parse(opts.body);
       if (store.doc && body.sha !== store.sha) return { ok: false, status: 409, json: async () => ({}) };
-      store.doc = Buffer.from(body.content, 'base64').toString('utf8');
+      store.doc = Buffer.from(body.content, 'base64');
       store.n += 1;
       store.sha = 'sha-' + store.n;
       return { ok: true, status: 200, json: async () => ({ content: { sha: store.sha } }) };
@@ -53,6 +64,10 @@ function makeGithub(initial = null) {
     return { ok: false, status: 405, json: async () => ({}) };
   };
   return { store, fetchImpl };
+}
+
+function docJson(buffer) {
+  return JSON.parse(zlib.gunzipSync(buffer).toString('utf8'));
 }
 
 async function runSync(req, fetchImpl) {
@@ -107,14 +122,16 @@ test('api/sync PUT writes state, bumps rev and stores rev+state in the file', as
     const r1 = await runSync(keyed('PUT', { rev: 0, state: STATE }), gh.fetchImpl);
     assert.equal(r1.status, 200);
     assert.deepEqual(r1.json, { rev: 1 });
-    const saved = JSON.parse(gh.store.doc);
+    const saved = docJson(gh.store.doc);
     assert.equal(saved.rev, 1);
     assert.deepEqual(saved.state, STATE);
     const put = gh.store.calls.find((c) => c.opts.method === 'PUT');
     const payload = JSON.parse(put.opts.body);
     assert.equal(payload.message, 'sync: rev 1');
     assert.equal(payload.sha, undefined);
-    assert.deepEqual(JSON.parse(Buffer.from(payload.content, 'base64').toString('utf8')).state, STATE);
+    const stored = Buffer.from(payload.content, 'base64');
+    assert.deepEqual(docJson(stored).state, STATE);
+    assert.ok(stored.length < JSON.stringify(STATE).length + 200, 'stored doc should be gzip-compressed');
 
     const r2 = await runSync(keyed('GET'), gh.fetchImpl);
     assert.equal(r2.json.rev, 1);
@@ -168,7 +185,7 @@ test('api/sync validates body, size and methods', async () => {
     const r2 = await runSync(keyed('PUT', { rev: 0, state: { channels: 'nope' } }), gh.fetchImpl);
     assert.equal(r2.status, 400);
 
-    const huge = { channels: [{ id: 'UC1', title: 'x'.repeat(950000) }], videos: {}, saved: [] };
+    const huge = { channels: [{ id: 'UC1', title: 'x'.repeat(3 * 1024 * 1024 + 100) }], videos: {}, saved: [] };
     const r3 = await runSync(keyed('PUT', { rev: 0, state: huge }), gh.fetchImpl);
     assert.equal(r3.status, 413);
     assert.equal(r3.json.error, 'TOO_LARGE');
@@ -177,5 +194,60 @@ test('api/sync validates body, size and methods', async () => {
     assert.equal(r4.status, 405);
     assert.equal(r4.json.error, 'METHOD_NOT_ALLOWED');
     assert.equal(gh.store.calls.filter((c) => c.url.includes('state.json')).length, 0);
+  } finally { clearEnv(); }
+});
+
+test('api/sync accepts states over the old 900KB cap and stores them gzipped', async () => {
+  setEnv();
+  try {
+    const channels = [];
+    const videos = {};
+    for (let c = 0; c < 16; c++) {
+      const id = 'UC' + String(c).padStart(22, '0');
+      channels.push({ id, title: 'არხი ' + c, addedAt: '2026-12-01T00:00:00.000Z' });
+      videos[id] = Array.from({ length: 60 }, (_, i) => ({
+        id: 'v' + c + '_' + i,
+        title: 'ვიდეოს სათაური '.repeat(45) + i,
+        published: '2026-12-10T00:00:00.000Z',
+        views: 12345,
+        thumb: 'https://i.ytimg.com/vi/v' + c + '_' + i + '/mqdefault.jpg',
+        duration: 319,
+        short: false
+      }));
+    }
+    const saved = Array.from({ length: 400 }, (_, i) => ({
+      channelId: channels[0].id, channelTitle: 'არხი 0', videoId: 's' + i,
+      title: 'შენახული ვიდეო '.repeat(55) + i, published: '2026-12-10T00:00:00.000Z',
+      views: 5, thumb: 'https://i.ytimg.com/vi/s' + i + '/mqdefault.jpg',
+      duration: 46, short: false, savedAt: '2026-12-20T00:00:00.000Z'
+    }));
+    const big = { channels, videos, saved };
+    const size = JSON.stringify(big).length;
+    assert.ok(size > 900 * 1024, 'test state must exceed the old 900KB limit, got ' + size);
+    assert.ok(size < 3 * 1024 * 1024, 'test state must stay under the new 3MB limit, got ' + size);
+
+    const gh = makeGithub(null);
+    const r = await runSync(keyed('PUT', { rev: 0, state: big }), gh.fetchImpl);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, { rev: 1 });
+    assert.ok(gh.store.doc.length < 700 * 1024, 'gzipped doc should be far below 1MB, got ' + gh.store.doc.length);
+    const back = await runSync(keyed('GET'), gh.fetchImpl);
+    assert.equal(back.status, 200);
+    assert.equal(back.json.rev, 1);
+    assert.equal(back.json.state.channels.length, 16);
+    assert.equal(back.json.state.saved.length, 400);
+  } finally { clearEnv(); }
+});
+
+test('api/sync falls back to the git blob API when the contents response omits content', async () => {
+  setEnv();
+  try {
+    const gh = makeGithub(JSON.stringify({ rev: 4, updatedAt: '2026-12-22T00:00:00.000Z', state: STATE }), { omitContent: true });
+    const r = await runSync(keyed('GET'), gh.fetchImpl);
+    assert.equal(r.status, 200);
+    assert.equal(r.json.rev, 4);
+    assert.deepEqual(r.json.state, STATE);
+    assert.ok(gh.store.calls.some((c) => c.url.includes('/git/blobs/sha-1')));
+    assert.equal(gh.store.calls.find((c) => c.url.includes('/git/blobs/')).opts.headers.Accept, 'application/vnd.github.raw');
   } finally { clearEnv(); }
 });
