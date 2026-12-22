@@ -9,7 +9,7 @@ const groupDialog = $('#group-dialog');
 const playerDialog = $('#player-dialog');
 
 const SYNC_STORE = 'ytk.sync';
-const SYNC_MIN_GAP = 15000;
+const SYNC_MIN_GAP = 5000;
 
 let state = S.load();
 let syncCfg = loadSync();
@@ -841,6 +841,12 @@ function autoSync() {
   syncNow({ silent: true });
 }
 
+function flushSync() {
+  if (!syncCfg.key || syncing) return;
+  lastAutoSync = 0;
+  autoSync();
+}
+
 let adding = false;
 async function addChannel(raw) {
   if (adding) return;
@@ -1292,6 +1298,9 @@ document.addEventListener('keydown', (event) => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     persistNow();
+    // აპიდან გასვლისას (განსაკუთრებით iOS PWA-ზე) ცვლილება მაშინვე ავიდეს ღრუბელში:
+    // ფონურ რეჟიმში ტაიმერები იჩერება და დაყოვნებული სინქი ვერ ასწრებს.
+    flushSync();
     return;
   }
   // Re-render even when the TTL hasn't expired so relative timestamps
@@ -1300,7 +1309,10 @@ document.addEventListener('visibilitychange', () => {
   refresh(false);
   autoSync();
 });
-addEventListener('pagehide', persistNow);
+addEventListener('pagehide', () => {
+  persistNow();
+  flushSync();
+});
 
 if ('serviceWorker' in navigator) {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
