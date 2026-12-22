@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { normalizeChannelInput, encodeChannelPath, extractChannelId, parseFeedXml, parseChannelHtml, relativeToIso, parseViewCount, buildItems } = require('../lib/ytcore.js');
+const { normalizeChannelInput, encodeChannelPath, extractChannelId, parseFeedXml, parseChannelHtml, relativeToIso, parseViewCount, parseDurationText, buildItems } = require('../lib/ytcore.js');
 
 const ID = 'UC_x5XG1OV2P6uZZ5FSM9Ttw';
 const XML = fs.readFileSync(path.join(__dirname, 'fixtures', 'feed.xml'), 'utf8');
@@ -130,4 +130,53 @@ window["ytInitialData"] = {"metadata":{"channelMetadataRenderer":{"title":"Safe 
   assert.strictEqual(r.items[0].id, 'abc12345678');
   assert.strictEqual(r.items[0].title, 'Video </script> One');
   assert.strictEqual(r.items[0].views, 1500000000);
+});
+
+
+const SHORTS_XML = fs.readFileSync(path.join(__dirname, 'fixtures', 'feed-shorts.xml'), 'utf8');
+const META_HTML = fs.readFileSync(path.join(__dirname, 'fixtures', 'channel-meta.html'), 'utf8');
+
+test('parseDurationText parses m:ss and h:mm:ss and rejects junk', () => {
+  assert.strictEqual(parseDurationText('5:19'), 319);
+  assert.strictEqual(parseDurationText('0:46'), 46);
+  assert.strictEqual(parseDurationText('59:59'), 3599);
+  assert.strictEqual(parseDurationText('1:02:03'), 3723);
+  assert.strictEqual(parseDurationText(''), 0);
+  assert.strictEqual(parseDurationText('5:99'), 0);
+  assert.strictEqual(parseDurationText('abc'), 0);
+  assert.strictEqual(parseDurationText('1:2:3:4'), 0);
+});
+
+test('parseFeedXml flags shorts via the /shorts/ alternate link', () => {
+  const byId = new Map(parseFeedXml(SHORTS_XML).items.map((it) => [it.id, it]));
+  assert.strictEqual(byId.get('aaabbbcccdd').short, true);
+  assert.ok(!byId.get('aaabbbcccdd').duration);
+  assert.strictEqual(byId.get('eeefffggghh').short, false);
+  assert.strictEqual(parseFeedXml(XML).items[0].short, false);
+});
+
+test('parseChannelHtml reads lockup badge durations, legacy lengthText and short contentType', () => {
+  const r = parseChannelHtml(META_HTML);
+  assert.strictEqual(r.items.length, 3);
+  const byId = new Map(r.items.map((it) => [it.id, it]));
+  assert.strictEqual(byId.get('aaabbbcccdd').duration, 319);
+  assert.strictEqual(byId.get('aaabbbcccdd').short, false);
+  assert.strictEqual(byId.get('eeefffggghh').duration, 46);
+  assert.strictEqual(byId.get('eeefffggghh').short, true);
+  assert.strictEqual(byId.get('fff00011122').duration, 3723);
+  assert.strictEqual(byId.get('fff00011122').short, false);
+});
+
+test('parseChannelHtml without duration metadata still yields zero durations', () => {
+  const r = parseChannelHtml(HTML);
+  assert.ok(r.items.length > 0);
+  assert.ok(r.items.every((it) => it.duration === 0 && it.short === false));
+});
+
+test('buildItems keeps duration and short fields', () => {
+  const out = buildItems(parseChannelHtml(META_HTML).items, 30);
+  const byId = new Map(out.map((it) => [it.id, it]));
+  assert.strictEqual(byId.get('eeefffggghh').short, true);
+  assert.strictEqual(byId.get('eeefffggghh').duration, 46);
+  assert.strictEqual(byId.get('fff00011122').duration, 3723);
 });
