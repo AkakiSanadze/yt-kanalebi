@@ -30,6 +30,26 @@ module.exports = async function (req, res) {
   }
 
   const debug = new URL(req.url, 'http://localhost').searchParams.get('debug') === '1';
+  let probe = null;
+  if (debug) {
+    const tryFetch = async (url, pattern) => {
+      try {
+        const res = await fetch(url, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36', 'Accept-Language': 'en-US,en;q=0.9' },
+          signal: AbortSignal.timeout(8000)
+        });
+        const text = res.ok ? await res.text() : '';
+        return { status: res.status, bytes: text.length, match: pattern ? pattern.test(text) : false };
+      } catch (e) {
+        return { error: String((e && e.name) || e).slice(0, 60) };
+      }
+    };
+    probe = {
+      watch: await tryFetch(`https://www.youtube.com/watch?v=${ids[0]}`, /"lengthSeconds":"\d+"/),
+      channelVideos: await tryFetch('https://www.youtube.com/channel/UCsBjURrPoezykLs9EqgamOA/videos', /LOCKUP_CONTENT_TYPE_VIDEO/),
+      oembed: await tryFetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${ids[0]}&format=json`, null)
+    };
+  }
 
   const results = {};
   const diags = {};
@@ -48,7 +68,7 @@ module.exports = async function (req, res) {
   }));
 
   const allOk = ids.every((id) => results[id]);
-  const body = debug ? { results, diag: diags } : { results };
+  const body = debug ? { results, diag: diags, probe } : { results };
   send(200, body, allOk
     ? 'public, max-age=300, s-maxage=86400, stale-while-revalidate=604800'
     : 'public, max-age=60, s-maxage=60');
