@@ -15,6 +15,8 @@ let state = S.load();
 let syncCfg = loadSync();
 let syncing = false;
 let lastAutoSync = 0;
+let syncTimer = null;
+let pendingSync = false;
 
 function loadSync() {
   try {
@@ -799,7 +801,7 @@ async function syncNow({ silent = false } = {}) {
       }
       syncCfg.lastSyncAt = new Date().toISOString();
       saveSyncCfg();
-      persistNow();
+      if (!S.save(state)) toast('მეხსიერება აივსო — წაშალე ძველი არხი ან გააკეთე ექსპორტი');
       render();
       updateSyncUi();
       if (!silent) toast('სინქრონიზებულია');
@@ -812,12 +814,29 @@ async function syncNow({ silent = false } = {}) {
     if (!silent) toast('სინქრონიზაცია ვერ მოხდა');
   } finally {
     syncing = false;
+    if (pendingSync) {
+      pendingSync = false;
+      autoSync();
+    }
   }
 }
 
 function autoSync() {
-  if (!syncCfg.key || syncing) return;
-  if (Date.now() - lastAutoSync < SYNC_MIN_GAP) return;
+  if (!syncCfg.key) return;
+  if (syncing) {
+    pendingSync = true;
+    return;
+  }
+  const wait = SYNC_MIN_GAP - (Date.now() - lastAutoSync);
+  if (wait > 0) {
+    if (!syncTimer) {
+      syncTimer = setTimeout(() => {
+        syncTimer = null;
+        autoSync();
+      }, wait);
+    }
+    return;
+  }
   lastAutoSync = Date.now();
   syncNow({ silent: true });
 }
@@ -1165,6 +1184,9 @@ $('#sync-key').addEventListener('change', (event) => {
 });
 
 $('#sync-off').addEventListener('click', () => {
+  clearTimeout(syncTimer);
+  syncTimer = null;
+  pendingSync = false;
   syncCfg = { key: '', rev: 0, lastSyncAt: null };
   try { localStorage.removeItem(SYNC_STORE); } catch (_) {}
   $('#sync-key').value = '';
