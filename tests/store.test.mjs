@@ -291,3 +291,70 @@ test('clear removes persisted state from localStorage', () => {
   S.clear();
   assert.equal(localStorage.getItem('ytk.v1'), null);
 });
+
+test('importState normalizes duration and short on videos and saved', () => {
+  const s = S.importState({
+    channels: [{ id: 'UC1' }],
+    videos: {
+      UC1: [
+        { id: 'v1', title: 'a', published: '2026-12-01T00:00:00Z', duration: '319', short: 1 },
+        { id: 'v2', title: 'b', published: '2026-12-02T00:00:00Z', duration: 'abc', short: 0 },
+        { id: 'v3', title: 'c', published: '2026-12-03T00:00:00Z', duration: -5 }
+      ]
+    },
+    saved: [{ videoId: 'v1', title: 'a', duration: 46.9, short: true }]
+  });
+  const byId = new Map(s.videos.UC1.map((v) => [v.id, v]));
+  assert.equal(byId.get('v1').duration, 319);
+  assert.equal(byId.get('v1').short, true);
+  assert.equal(byId.get('v2').duration, 0);
+  assert.equal(byId.get('v2').short, false);
+  assert.equal(byId.get('v3').duration, 0);
+  assert.equal(s.saved[0].duration, 46);
+  assert.equal(s.saved[0].short, true);
+});
+
+test('addVideos keeps known duration and short when incoming items lack them', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1' });
+  S.addVideos(s, 'UC1', [{ id: 'v1', title: 'a', published: '2026-12-02T00:00:00Z', duration: 319, short: true }]);
+  S.addVideos(s, 'UC1', [{ id: 'v1', title: 'a2', published: '2026-12-02T00:00:00Z', duration: 0, short: false }]);
+  assert.equal(s.videos.UC1[0].duration, 319);
+  assert.equal(s.videos.UC1[0].short, true);
+  assert.equal(s.videos.UC1[0].title, 'a2');
+  S.addVideos(s, 'UC1', [{ id: 'v1', title: 'a2', published: '2026-12-02T00:00:00Z', duration: 400 }]);
+  assert.equal(s.videos.UC1[0].duration, 400);
+});
+
+test('toggleSaved snapshots duration and short', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1', title: 'Tech' });
+  S.addVideos(s, 'UC1', [{ id: 'v1', title: 'One', published: '2026-12-01T00:00:00Z', duration: 46, short: true }]);
+  S.toggleSaved(s, s.channels[0], s.videos.UC1[0], '2026-12-12T00:00:00Z');
+  assert.equal(s.saved[0].duration, 46);
+  assert.equal(s.saved[0].short, true);
+});
+
+test('setVideoMeta patches matching videos across channels and saved entries', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1', title: 'A' });
+  S.addChannel(s, { id: 'UC2', title: 'B' });
+  S.addVideos(s, 'UC1', [{ id: 'v1', title: 'One', published: '2026-12-01T00:00:00Z' }]);
+  S.addVideos(s, 'UC2', [{ id: 'v1', title: 'One', published: '2026-12-01T00:00:00Z' }]);
+  S.toggleSaved(s, s.channels[0], s.videos.UC1[0], '2026-12-12T00:00:00Z');
+  assert.equal(S.setVideoMeta(s, 'v1', 319), true);
+  assert.equal(s.videos.UC1[0].duration, 319);
+  assert.equal(s.videos.UC2[0].duration, 319);
+  assert.equal(s.saved[0].duration, 319);
+  assert.equal(S.setVideoMeta(s, 'v1', 400), false);
+  assert.equal(S.setVideoMeta(s, 'missing', 100), false);
+  assert.equal(S.setVideoMeta(s, 'v1', 0), false);
+});
+
+test('setChannelGroup records groupAt and rejects unknown channels', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1', title: 'A' });
+  S.setChannelGroup(s, 'UC1', 'ტექნო', '2026-12-10T00:00:00Z');
+  assert.equal(s.channels[0].groupAt, '2026-12-10T00:00:00.000Z');
+  assert.equal(S.setChannelGroup(s, 'missing', 'x'), false);
+});

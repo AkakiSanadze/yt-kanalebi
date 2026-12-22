@@ -58,6 +58,7 @@ function normalizeChannel(raw) {
     title: String(raw.title || raw.id).trim() || raw.id,
     url: safeChannelUrl(raw.url, raw.id),
     group: normalizeGroupName(raw.group),
+    groupAt: normalizeIso(raw.groupAt),
     addedAt: normalizeIso(raw.addedAt) || new Date().toISOString(),
     lastSeenAt: normalizeIso(raw.lastSeenAt),
     seenIds,
@@ -75,6 +76,11 @@ function normalizeIso(raw) {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
+function normalizeDuration(raw) {
+  const n = Math.floor(Number(raw));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 function normalizeVideo(raw) {
   if (!raw || typeof raw.id !== 'string' || !raw.id) return null;
   return {
@@ -82,7 +88,9 @@ function normalizeVideo(raw) {
     title: String(raw.title || raw.id),
     published: normalizeIso(raw.published) || '',
     views: Number(raw.views) || 0,
-    thumb: safeThumbUrl(raw.thumb, raw.id)
+    thumb: safeThumbUrl(raw.thumb, raw.id),
+    duration: normalizeDuration(raw.duration),
+    short: !!raw.short
   };
 }
 
@@ -103,6 +111,8 @@ function normalizeSaved(raw) {
       published: normalizeIso(item.published) || '',
       views: Number(item.views) || 0,
       thumb: safeThumbUrl(item.thumb, item.videoId),
+      duration: normalizeDuration(item.duration),
+      short: !!item.short,
       savedAt: normalizeIso(item.savedAt) || new Date().toISOString()
     });
     if (out.length >= SAVED_CAP) break;
@@ -261,15 +271,18 @@ export function toggleSaved(state, channel, video, nowIso = new Date().toISOStri
     published: normalizeIso(video.published) || '',
     views: Number(video.views) || 0,
     thumb: safeThumbUrl(video.thumb, video.id),
+    duration: normalizeDuration(video.duration),
+    short: !!video.short,
     savedAt: normalizeIso(nowIso) || new Date().toISOString()
   });
   return true;
 }
 
-export function setChannelGroup(state, id, group) {
+export function setChannelGroup(state, id, group, nowIso = new Date().toISOString()) {
   const channel = state.channels.find((c) => c.id === id);
   if (!channel) return false;
   channel.group = normalizeGroupName(group);
+  channel.groupAt = normalizeIso(nowIso);
   return true;
 }
 
@@ -288,6 +301,10 @@ export function addVideos(state, id, items, opts = {}) {
     // HTML-fallback dates come from relative ("2 days ago") estimates and drift
     // every refresh — never overwrite a precise RSS timestamp with them.
     if (approximateDates && prev && prev.published) clean.published = prev.published;
+    if (prev) {
+      if (!clean.duration && prev.duration) clean.duration = prev.duration;
+      if (prev.short) clean.short = true;
+    }
     map.set(clean.id, clean);
   }
   state.videos[id] = [...map.values()]
@@ -348,4 +365,25 @@ export function unread(state, channelId = 'all') {
 
 export function channelIds(state) {
   return state.settings.channel === 'all' ? state.channels.map((c) => c.id) : [state.settings.channel];
+}
+
+export function setVideoMeta(state, videoId, duration) {
+  const secs = normalizeDuration(duration);
+  if (!videoId || !secs) return false;
+  let changed = false;
+  for (const list of Object.values(state.videos || {})) {
+    for (const video of list || []) {
+      if (video.id === videoId && !video.duration) {
+        video.duration = secs;
+        changed = true;
+      }
+    }
+  }
+  for (const item of state.saved || []) {
+    if (item.videoId === videoId && !item.duration) {
+      item.duration = secs;
+      changed = true;
+    }
+  }
+  return changed;
 }
