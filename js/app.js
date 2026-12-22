@@ -734,7 +734,7 @@ function render(resetPaging = false) {
 }
 
 function syncPayload(src = state) {
-  return { channels: src.channels, videos: src.videos, saved: src.saved };
+  return S.syncPayloadState(src);
 }
 
 function updateSyncUi(override) {

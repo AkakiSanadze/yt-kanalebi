@@ -1,5 +1,5 @@
 const KEY = 'ytk.v1';
-const CAP = 60;
+const CAP = 20;
 const SAVED_CAP = 500;
 const YT_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com']);
 
@@ -458,6 +458,13 @@ function mergeSaved(a, b) {
     short: !!(a.short || b.short),
     savedAt: earlierIso(a.savedAt, b.savedAt)
   };
+}
+
+// ღრუბელში ინახება მხოლოდ ნამდვილი მონაცემები — არხები (ჯგუფებით/ნანახის ნიშნებით) და
+// Watch Later. ვიდეოების ქეში (CAP × არხები, ასობით კილობაიტი) არ სინქრონდება: ყოველი
+// მოწყობილობა მას ჩვეულებრივი refresh-ით თავად ივსებს.
+export function syncPayloadState(state) {
+  return { channels: state.channels || [], saved: state.saved || [] };
 }
 
 export function mergeStates(local, remote) {

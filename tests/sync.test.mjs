@@ -251,3 +251,15 @@ test('api/sync falls back to the git blob API when the contents response omits c
     assert.equal(gh.store.calls.find((c) => c.url.includes('/git/blobs/')).opts.headers.Accept, 'application/vnd.github.raw');
   } finally { clearEnv(); }
 });
+
+test('api/sync accepts a compact state without the videos cache', async () => {
+  setEnv();
+  try {
+    const gh = makeGithub(null);
+    const compact = { channels: [{ id: 'UC1', title: 'A', seenIds: ['v1'] }], saved: [{ videoId: 'v1' }] };
+    const r = await runSync(keyed('PUT', { rev: 0, state: compact }), gh.fetchImpl);
+    assert.equal(r.status, 200);
+    const back = await runSync(keyed('GET'), gh.fetchImpl);
+    assert.deepEqual(back.json.state, compact);
+  } finally { clearEnv(); }
+});

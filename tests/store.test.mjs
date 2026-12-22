@@ -24,14 +24,14 @@ test('no channel cap', () => {
   assert.equal(s.channels.length, 40);
 });
 
-test('addVideos sorts newest first and caps at 60', () => {
+test('addVideos sorts newest first and caps at 20', () => {
   const s = fresh();
   const items = Array.from({ length: 80 }, (_, i) => ({
     id: 'v' + i,
     published: `2026-12-${String((i % 28) + 1).padStart(2, '0')}T00:00:00+00:00`
   }));
   S.addVideos(s, 'UC1', items);
-  assert.equal(s.videos.UC1.length, 60);
+  assert.equal(s.videos.UC1.length, 20);
   assert.equal(s.videos.UC1[0].id, 'v27');
 });
 

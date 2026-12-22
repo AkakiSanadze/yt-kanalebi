@@ -20,9 +20,10 @@ async function readJson(req) {
 }
 
 function validState(state) {
+  const videosOk = state && state.videos === undefined
+    || (!!state && !!state.videos && typeof state.videos === 'object' && !Array.isArray(state.videos));
   return !!state && typeof state === 'object' && !Array.isArray(state)
-    && Array.isArray(state.channels) && Array.isArray(state.saved)
-    && !!state.videos && typeof state.videos === 'object' && !Array.isArray(state.videos);
+    && Array.isArray(state.channels) && Array.isArray(state.saved) && videosOk;
 }
 
 module.exports = async function (req, res) {

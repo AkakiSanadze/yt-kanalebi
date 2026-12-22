@@ -91,3 +91,19 @@ test('mergeStates drops junk and keeps local settings', () => {
   assert.equal(merged.settings.q, 'js');
   assert.equal(merged.settings.view, 'saved');
 });
+
+test('syncPayloadState keeps only channels and saved, never the videos cache', () => {
+  const s = makeA();
+  const payload = S.syncPayloadState(s);
+  assert.deepEqual(Object.keys(payload).sort(), ['channels', 'saved']);
+  assert.equal(payload.videos, undefined);
+  assert.equal(payload.channels.length, s.channels.length);
+  assert.ok(JSON.stringify(payload).length < JSON.stringify(syncPayloadWithVideos(s)).length);
+  // merging a compact remote state keeps the local videos cache intact
+  const merged = S.mergeStates(s, { channels: s.channels, saved: s.saved });
+  assert.equal(Object.keys(merged.videos.UC1).length, Object.keys(s.videos.UC1).length);
+});
+
+function syncPayloadWithVideos(s) {
+  return { channels: s.channels, videos: s.videos, saved: s.saved };
+}
