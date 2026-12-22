@@ -1,4 +1,4 @@
-const CACHE = 'ytk-v18';
+const CACHE = 'ytk-v19';
 const SHELL = [
   '/',
   '/index.html',
