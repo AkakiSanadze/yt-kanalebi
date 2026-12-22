@@ -206,6 +206,26 @@
   </form>
 </dialog>
 
+<dialog id="player-dialog" class="dialog player" aria-labelledby="player-title">
+  <div class="dialog-card player-card">
+    <div class="player-frame-wrap">
+      <iframe id="player-frame" title="ვიდეოს დაკვრა" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    </div>
+    <div class="player-head">
+      <div class="player-info">
+        <h2 id="player-title"></h2>
+        <p id="player-channel" class="player-ch"></p>
+      </div>
+      <div class="player-acts">
+        <a id="player-open" class="btn tiny" href="#" target="_blank" rel="noopener noreferrer">YouTube-ზე გახსნა</a>
+        <button id="player-close" class="btn icon" type="button" data-dialog-close aria-label="დახურვა">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
 <aside id="settings" class="panel" hidden aria-label="პარამეტრები">
   <div class="panel-head">
     <h2>პარამეტრები</h2>

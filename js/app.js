@@ -6,6 +6,7 @@ const TTL = 10 * 60 * 1000;
 const addDialog = $('#add-dialog');
 const channelDialog = $('#channel-dialog');
 const groupDialog = $('#group-dialog');
+const playerDialog = $('#player-dialog');
 
 let state = S.load();
 let busy = false;
@@ -371,6 +372,20 @@ function setChannelQuery(value) {
 function openDialog(dialog) {
   if (dialog && !dialog.open) dialog.showModal();
 }
+function stopPlayerFrame() {
+  const frame = $('#player-frame');
+  const current = frame && frame.getAttribute('src');
+  if (current && current !== 'about:blank') frame.src = 'about:blank';
+}
+function openPlayer(channel, video) {
+  playerDialog.classList.toggle('is-short', !!video.short);
+  $('#player-title').textContent = video.title;
+  $('#player-channel').textContent = channel.title;
+  $('#player-open').href = `https://www.youtube.com/watch?v=${video.id}`;
+  $('#player-frame').src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0`;
+  openDialog(playerDialog);
+  requestAnimationFrame(() => $('#player-close').focus());
+}
 function closeDialog(dialog) {
   if (!dialog || !dialog.open) return;
   dialog.close();
@@ -383,6 +398,7 @@ function closeDialog(dialog) {
     }
   }
   if (dialog === groupDialog) groupTargetId = null;
+  if (dialog === playerDialog) stopPlayerFrame();
 }
 function openAddDialog() {
   setAddError('');
@@ -493,6 +509,12 @@ function buildCard(channel, video, index) {
   shot.href = watch;
   shot.target = '_blank';
   shot.rel = 'noopener noreferrer';
+  shot.setAttribute('aria-label', `დაკვრა: ${video.title}`);
+  shot.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    openPlayer(channel, video);
+  });
   const img = new Image();
   // Featured card on wide screens: try the hi-res thumbnail for a sharp hero.
   img.src = (index === 0 && matchMedia('(min-width:981px)').matches)
@@ -542,6 +564,11 @@ function buildCard(channel, video, index) {
   link.href = watch;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
+  link.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    openPlayer(channel, video);
+  });
   heading.append(link);
   body.append(heading);
 
@@ -943,7 +970,7 @@ document.querySelectorAll('.channel-list').forEach((list) => {
 });
 addEventListener('resize', syncChannelFades);
 
-for (const dialog of [addDialog, channelDialog, groupDialog]) {
+for (const dialog of [addDialog, channelDialog, groupDialog, playerDialog]) {
   if (!dialog) continue;
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) closeDialog(dialog);
@@ -960,6 +987,7 @@ channelDialog.addEventListener('close', () => {
     syncManageMode();
   }
 });
+playerDialog.addEventListener('close', stopPlayerFrame);
 
 $('#refresh').addEventListener('click', () => refresh(true));
 
@@ -1120,6 +1148,7 @@ document.addEventListener('keydown', (event) => {
   const active = document.activeElement;
   const typing = !!(active && /^(INPUT|TEXTAREA)$/.test(active.tagName));
   if (event.key === 'Escape') {
+    if (playerDialog.open) { closeDialog(playerDialog); return; }
     if (groupDialog.open) { closeDialog(groupDialog); return; }
     if (addDialog.open) { closeDialog(addDialog); return; }
     if (channelDialog.open) { closeDialog(channelDialog); return; }

@@ -90,3 +90,23 @@ test('watch later and channel group controls exist', () => {
   assert.match(css, /\.feed-tabs\{/);
   assert.match(css, /\.channel-group-head\{/);
 });
+
+test('inline player dialog and card media badges exist', () => {
+  const html = read('index.html');
+  const app = read('js/app.js');
+  const css = read('css/style.css');
+  for (const id of ['player-dialog', 'player-frame', 'player-title', 'player-channel', 'player-open', 'player-close']) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+  assert.match(html, /id="i-play"/);
+  assert.match(app, /youtube-nocookie\.com\/embed\//);
+  assert.match(app, /about:blank/);
+  assert.match(app, /openPlayer\(/);
+  assert.match(app, /playerDialog\.addEventListener\('close'/);
+  assert.match(app, /formatDuration\(video\.duration\)/);
+  assert.match(app, /badge-short/);
+  assert.match(css, /\.badge-dur\{/);
+  assert.match(css, /\.badge-short\{/);
+  assert.match(css, /\.dialog\.player\{/);
+  assert.match(css, /\.player-frame-wrap iframe\{/);
+});

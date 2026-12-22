@@ -124,3 +124,12 @@ test('style.css disables browser chrome on touch devices', () => {
     assert.ok(css.includes(decl), `missing ${decl}`);
   }
 });
+
+test('Content-Security-Policy allows the YouTube embed frame', () => {
+  const v = JSON.parse(read('vercel.json'));
+  const policy = v.headers
+    .flatMap((h) => h.headers || [])
+    .find((h) => h.key === 'Content-Security-Policy');
+  assert.ok(policy, 'CSP header missing');
+  assert.match(policy.value, /frame-src [^;]*https:\/\/www\.youtube-nocookie\.com/);
+});
