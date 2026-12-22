@@ -8,7 +8,27 @@ const channelDialog = $('#channel-dialog');
 const groupDialog = $('#group-dialog');
 const playerDialog = $('#player-dialog');
 
+const SYNC_STORE = 'ytk.sync';
+const SYNC_MIN_GAP = 15000;
+
 let state = S.load();
+let syncCfg = loadSync();
+let syncing = false;
+let lastAutoSync = 0;
+
+function loadSync() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SYNC_STORE) || 'null');
+    if (!raw || typeof raw.key !== 'string' || !raw.key) return { key: '', rev: 0, lastSyncAt: null };
+    return { key: raw.key, rev: Number(raw.rev) || 0, lastSyncAt: raw.lastSyncAt || null };
+  } catch (_) {
+    return { key: '', rev: 0, lastSyncAt: null };
+  }
+}
+
+function saveSyncCfg() {
+  try { localStorage.setItem(SYNC_STORE, JSON.stringify(syncCfg)); } catch (_) {}
+}
 let busy = false;
 let refreshProgress = '';
 // Current paged render window. Filter changes reset it to PAGE_SIZE so even a
@@ -33,6 +53,7 @@ function el(tag, cls, text) {
 
 const persistDebounced = H.createDebouncer(() => {
   if (!S.save(state)) toast('მეხსიერება აივსო — წაშალე ძველი არხი ან გააკეთე ექსპორტი');
+  autoSync();
 }, 300);
 function cancelPersist() { persistDebounced.cancel(); }
 function persistNow() { persistDebounced.now(); }
@@ -766,6 +787,97 @@ function render(resetPaging = false) {
   }
 }
 
+function syncPayload(src = state) {
+  return { channels: src.channels, videos: src.videos, saved: src.saved };
+}
+
+function updateSyncUi(override) {
+  const status = $('#sync-status');
+  if (!status) return;
+  if (override) {
+    status.textContent = override;
+  } else if (!syncCfg.key) {
+    status.textContent = 'სინქრონიზაცია გამორთულია';
+  } else if (syncCfg.lastSyncAt) {
+    status.textContent = `სინქრონიზებულია · ${H.relTime(syncCfg.lastSyncAt)}`;
+  } else {
+    status.textContent = 'ჯერ არ სინქრონიზებულა';
+  }
+  $('#sync-off').hidden = !syncCfg.key;
+  const input = $('#sync-key');
+  if (input && document.activeElement !== input) input.value = syncCfg.key;
+}
+
+async function syncRequest(method, body) {
+  const res = await fetch('/api/sync', {
+    method,
+    headers: { 'x-sync-key': syncCfg.key, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: H.timeoutSignal(15000)
+  });
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
+}
+
+function applyMerged(merged) {
+  state.channels = merged.channels;
+  state.videos = merged.videos;
+  state.saved = merged.saved;
+}
+
+async function syncNow({ silent = false } = {}) {
+  if (syncing) return;
+  if (!syncCfg.key) {
+    if (!silent) toast('ჩაწერე სინქრონიზაციის კოდი');
+    return;
+  }
+  syncing = true;
+  updateSyncUi('სინქრონდება…');
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const got = await syncRequest('GET');
+      if (got.status === 401) throw new Error('UNAUTHORIZED');
+      if (got.status !== 200) throw new Error(got.data.error || 'SYNC_FAILED');
+      const merged = S.mergeStates(state, got.data.state);
+      const mergedJson = JSON.stringify(syncPayload(merged));
+      const remoteJson = got.data.state === null ? null : JSON.stringify(got.data.state);
+      applyMerged(merged);
+      if (remoteJson !== mergedJson) {
+        const put = await syncRequest('PUT', { rev: got.data.rev, state: syncPayload() });
+        if (put.status === 409) {
+          applyMerged(S.mergeStates(state, put.data.state));
+          continue;
+        }
+        if (put.status !== 200) throw new Error(put.data.error || 'SYNC_FAILED');
+        syncCfg.rev = put.data.rev;
+      } else {
+        syncCfg.rev = got.data.rev;
+      }
+      syncCfg.lastSyncAt = new Date().toISOString();
+      saveSyncCfg();
+      persistNow();
+      render();
+      updateSyncUi();
+      if (!silent) toast('სინქრონიზებულია');
+      lastAutoSync = Date.now();
+      return;
+    }
+    throw new Error('SYNC_CONFLICT');
+  } catch (error) {
+    updateSyncUi(error && error.message === 'UNAUTHORIZED' ? 'კოდი არასწორია' : 'სინქრონიზაცია ვერ მოხდა');
+    if (!silent) toast('სინქრონიზაცია ვერ მოხდა');
+  } finally {
+    syncing = false;
+  }
+}
+
+function autoSync() {
+  if (!syncCfg.key || syncing) return;
+  if (Date.now() - lastAutoSync < SYNC_MIN_GAP) return;
+  lastAutoSync = Date.now();
+  syncNow({ silent: true });
+}
+
 let adding = false;
 async function addChannel(raw) {
   if (adding) return;
@@ -1076,6 +1188,7 @@ $('#settings-toggle').addEventListener('click', () => {
   if (panel.hidden) {
     panel.hidden = false;
     $('#settings-toggle').setAttribute('aria-expanded', 'true');
+    updateSyncUi();
     $('#settings-close').focus();
   } else {
     closePanel(true);
@@ -1083,6 +1196,37 @@ $('#settings-toggle').addEventListener('click', () => {
 });
 
 $('#settings-close').addEventListener('click', () => closePanel(true));
+
+$('#sync-now').addEventListener('click', () => {
+  const value = $('#sync-key').value.trim();
+  if (!value) {
+    toast('ჩაწერე სინქრონიზაციის კოდი');
+    $('#sync-key').focus();
+    return;
+  }
+  if (value !== syncCfg.key) {
+    syncCfg = { key: value, rev: 0, lastSyncAt: null };
+    saveSyncCfg();
+  }
+  syncNow();
+});
+
+$('#sync-key').addEventListener('change', (event) => {
+  const value = event.target.value.trim();
+  if (value === syncCfg.key) return;
+  syncCfg = { key: value, rev: 0, lastSyncAt: null };
+  saveSyncCfg();
+  updateSyncUi();
+  if (value) syncNow({ silent: true });
+});
+
+$('#sync-off').addEventListener('click', () => {
+  syncCfg = { key: '', rev: 0, lastSyncAt: null };
+  try { localStorage.removeItem(SYNC_STORE); } catch (_) {}
+  $('#sync-key').value = '';
+  updateSyncUi();
+  toast('სინქრონიზაცია გამორთულია');
+});
 
 document.addEventListener('click', (event) => {
   const panel = $('#settings');
@@ -1188,6 +1332,7 @@ document.addEventListener('visibilitychange', () => {
   // ("განახლდა: 5 წთ", video ages) don't sit stale for hours.
   render();
   refresh(false);
+  autoSync();
 });
 addEventListener('pagehide', persistNow);
 
@@ -1196,4 +1341,6 @@ if ('serviceWorker' in navigator) {
 }
 
 render();
+updateSyncUi();
+if (syncCfg.key) setTimeout(() => syncNow({ silent: true }), 1200);
 refresh(false);

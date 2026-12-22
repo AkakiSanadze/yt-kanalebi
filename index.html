@@ -245,6 +245,14 @@
   <button id="export" class="btn tiny" type="button">მონაცემების ექსპორტი</button>
   <label class="btn tiny" for="import">იმპორტი<input id="import" class="sr" type="file" accept="application/json"></label>
   <button id="reset" class="btn tiny danger" type="button">ყველაფრის წაშლა</button>
+  <h3 class="panel-sub">სინქრონიზაცია</h3>
+  <label class="sr" for="sync-key">სინქრონიზაციის კოდი</label>
+  <input id="sync-key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="სინქრონიზაციის კოდი">
+  <div class="sync-row">
+    <button id="sync-now" class="btn tiny" type="button">სინქრონიზაცია</button>
+    <button id="sync-off" class="btn tiny danger" type="button" hidden>გამორთვა</button>
+  </div>
+  <p id="sync-status" class="muted" role="status" aria-live="polite">სინქრონიზაცია გამორთულია</p>
   <p class="muted">მონაცემები მხოლოდ ამ ბრაუზერში ინახება — სხვა მოწყობილობაზე გადასატანად გამოიყენე ექსპორტი.</p>
   <p class="muted kbd-hint">კლავიატურა: <b>/</b> ძებნა · <b>J/K</b> ნავიგაცია · <b>R</b> განახლება · <b>M</b> ყველა ნანახად</p>
 </aside>

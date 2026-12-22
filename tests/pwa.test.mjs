@@ -57,6 +57,7 @@ test('dialog and search fields declare an explicit >=16px font-size', () => {
   });
   assert.ok(declared(/(^|[\s,>])\.dialog\s+input\[type="text"\]/), 'no >=16px rule for dialog text input');
   assert.ok(declared(/(^|[\s,>])\.toolbar-search\s+input\[type="search"\]/), 'no >=16px rule for .toolbar-search input[type="search"]');
+  assert.ok(declared(/(^|[\s,>])\.panel\s+input\[type="password"\]/), 'no >=16px rule for .panel input[type="password"]');
 });
 
 test('index.html carries the iOS home-screen meta tags and keeps pinch zoom', () => {

@@ -110,3 +110,16 @@ test('inline player dialog and card media badges exist', () => {
   assert.match(css, /\.dialog\.player\{/);
   assert.match(css, /\.player-frame-wrap iframe\{/);
 });
+
+test('settings expose sync controls wired to /api/sync', () => {
+  const html = read('index.html');
+  const app = read('js/app.js');
+  for (const id of ['sync-key', 'sync-now', 'sync-off', 'sync-status']) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+  assert.match(html, /id="sync-key"[^>]*type="password"/);
+  assert.match(app, /\/api\/sync/);
+  assert.match(app, /x-sync-key/);
+  assert.match(app, /mergeStates/);
+  assert.match(app, /ytk\.sync/);
+});
