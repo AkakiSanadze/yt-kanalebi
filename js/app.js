@@ -117,60 +117,6 @@ async function apiBatch(ids) {
   return data.results || {};
 }
 
-async function apiMeta(ids) {
-  const res = await fetch(`/api/meta?ids=${encodeURIComponent(ids.join(','))}`, { signal: H.timeoutSignal(20000) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'REQUEST_FAILED');
-  return data.results || {};
-}
-
-const metaPending = new Set();
-const metaFailed = new Set();
-let metaTimer = null;
-
-function queueMetaEnrich(videos) {
-  const missing = [];
-  for (const video of videos) {
-    if (!video || video.duration || metaPending.has(video.id) || metaFailed.has(video.id)) continue;
-    metaPending.add(video.id);
-    missing.push(video.id);
-  }
-  if (!missing.length) return;
-  clearTimeout(metaTimer);
-  metaTimer = setTimeout(() => { runMetaEnrich(missing); }, 250);
-}
-
-async function runMetaEnrich(ids) {
-  let changed = false;
-  const queue = H.chunk(ids, 20);
-  const worker = async () => {
-    while (queue.length) {
-      const batch = queue.shift();
-      try {
-        const results = await apiMeta(batch);
-        for (const id of batch) {
-          const meta = results[id];
-          if (meta && meta.duration) {
-            if (S.setVideoMeta(state, id, meta.duration)) changed = true;
-          } else {
-            metaFailed.add(id);
-          }
-        }
-      } catch (_) {
-        // ხანგრძლივობა პროგრესული გაუმჯობესებაა — ჩუმად ვთმობთ
-        for (const id of batch) metaFailed.add(id);
-      } finally {
-        for (const id of batch) metaPending.delete(id);
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(3, queue.length) }, worker));
-  if (changed) {
-    persistSoon();
-    render();
-  }
-}
-
 let channelQuery = '';
 let managingChannels = false;
 let channelGroupFilter = 'all';
@@ -510,7 +456,6 @@ function loadMore() {
   next.forEach(({ channel, video }, i) => frag.append(buildCard(channel, video, start + i)));
   shownCount += next.length;
   list.append(frag);
-  queueMetaEnrich(next.map((r) => r.video));
   if (shownCount < lastRows.length) list.append(makeMoreRow(lastRows.length - shownCount));
   setupMoreObserver(shownCount < lastRows.length);
   if (keepFocus) {
@@ -697,7 +642,6 @@ function renderVideos(resetPaging = false) {
   list.append(frag);
   if (page.hasMore) list.append(makeMoreRow(page.total - shownCount));
   setupMoreObserver(page.hasMore);
-  queueMetaEnrich(page.rows.map((r) => r.video));
 
   if (!rows.length) {
     if (state.settings.view === 'saved') {
