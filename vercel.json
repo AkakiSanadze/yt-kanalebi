@@ -2,7 +2,8 @@
   "functions": {
     "api/feed.js": { "maxDuration": 25 },
     "api/feeds.js": { "maxDuration": 25 },
-    "api/meta.js": { "maxDuration": 25 }
+    "api/meta.js": { "maxDuration": 25 },
+    "api/sync.js": { "maxDuration": 25 }
   },
   "headers": [
     {
