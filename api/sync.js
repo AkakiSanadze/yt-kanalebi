@@ -1,39 +1,46 @@
 'use strict';
 
-const { config, sameKey, readDoc, writeDoc, logDebug, MAX_SERIALIZED } = require('../lib/sync-store.js');
+const { config, sameKey, readDoc, writeDoc, MAX_SERIALIZED } = require('../lib/sync-store.js');
+
+const TOO_LARGE = Symbol('TOO_LARGE');
 
 async function readJson(req) {
   if (req.body && typeof req.body === 'object') return req.body;
   if (typeof req.body === 'string') {
+    if (Buffer.byteLength(req.body, 'utf8') > MAX_SERIALIZED + 4096) return TOO_LARGE;
     try { return JSON.parse(req.body); } catch (_) { return null; }
   }
-  let raw = '';
+  const chunks = [];
+  let bytes = 0;
   try {
     for await (const chunk of req) {
-      raw += chunk;
-      if (raw.length > MAX_SERIALIZED + 4096) return null;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      bytes += buf.length;
+      if (bytes > MAX_SERIALIZED + 4096) return TOO_LARGE;
+      chunks.push(buf);
     }
   } catch (_) {
     return null;
   }
+  const raw = Buffer.concat(chunks).toString('utf8');
   try { return raw ? JSON.parse(raw) : null; } catch (_) { return null; }
 }
 
+function isPlainObject(v) {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
 function validState(state) {
-  const videosOk = state && state.videos === undefined
-    || (!!state && !!state.videos && typeof state.videos === 'object' && !Array.isArray(state.videos));
-  return !!state && typeof state === 'object' && !Array.isArray(state)
-    && Array.isArray(state.channels) && Array.isArray(state.saved) && videosOk;
+  if (!isPlainObject(state)) return false;
+  const videosOk = state.videos === undefined || isPlainObject(state.videos);
+  const delChOk = state.deletedChannels === undefined || isPlainObject(state.deletedChannels);
+  const delSavedOk = state.deletedSaved === undefined || isPlainObject(state.deletedSaved);
+  return Array.isArray(state.channels) && Array.isArray(state.saved) && videosOk && delChOk && delSavedOk;
 }
 
 module.exports = async function (req, res) {
-  let cfgForLog = null;
   const reqHeaders = req.headers || {};
-  const send = async (code, obj) => {
-    if (cfgForLog && code !== 200 && code !== 405) {
-      const bytes = Number(reqHeaders['content-length'] || 0) || undefined;
-      await logDebug(cfgForLog, { method: req.method, status: code, error: obj && obj.error, detail: obj && obj.detail, bytes, ua: String(reqHeaders['user-agent'] || '').slice(0, 80) });
-    }
+  const send = (code, obj) => {
     res.writeHead(code, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
@@ -44,7 +51,6 @@ module.exports = async function (req, res) {
 
   const cfg = config();
   if (!cfg) return send(503, { error: 'SYNC_NOT_CONFIGURED' });
-  cfgForLog = cfg;
   if (!sameKey(reqHeaders['x-sync-key'], cfg.key)) return send(401, { error: 'UNAUTHORIZED' });
 
   if (req.method === 'GET') {
@@ -58,10 +64,13 @@ module.exports = async function (req, res) {
   if (req.method !== 'PUT') return send(405, { error: 'METHOD_NOT_ALLOWED' });
 
   const body = await readJson(req);
+  if (body === TOO_LARGE) return send(413, { error: 'TOO_LARGE' });
   if (!body || !Number.isInteger(body.rev) || body.rev < 0 || !validState(body.state)) {
     return send(400, { error: 'BAD_BODY' });
   }
-  if (JSON.stringify(body.state).length > MAX_SERIALIZED) return send(413, { error: 'TOO_LARGE' });
+  if (Buffer.byteLength(JSON.stringify(body.state), 'utf8') > MAX_SERIALIZED) {
+    return send(413, { error: 'TOO_LARGE' });
+  }
 
   try {
     const doc = await readDoc(cfg);

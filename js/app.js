@@ -21,10 +21,10 @@ let pendingSync = false;
 function loadSync() {
   try {
     const raw = JSON.parse(localStorage.getItem(SYNC_STORE) || 'null');
-    if (!raw || typeof raw.key !== 'string' || !raw.key) return { key: '', rev: 0, lastSyncAt: null };
-    return { key: raw.key, rev: Number(raw.rev) || 0, lastSyncAt: raw.lastSyncAt || null };
+    if (!raw || typeof raw.key !== 'string' || !raw.key) return { key: '', lastSyncAt: null };
+    return { key: raw.key, lastSyncAt: raw.lastSyncAt || null };
   } catch (_) {
-    return { key: '', rev: 0, lastSyncAt: null };
+    return { key: '', lastSyncAt: null };
   }
 }
 
@@ -51,6 +51,16 @@ function el(tag, cls, text) {
   if (cls) node.className = cls;
   if (text != null) node.textContent = text;
   return node;
+}
+
+function iconEl(id, cls = 'icon') {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', cls);
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#${id}`);
+  svg.append(use);
+  return svg;
 }
 
 const persistDebounced = H.createDebouncer(() => {
@@ -185,13 +195,7 @@ function buildChannelRow(channel) {
   groupBtn.dataset.groupChannelId = channel.id;
   groupBtn.title = `ჯგუფი: ${channel.group || 'უჯგუფო'}`;
   groupBtn.setAttribute('aria-label', `ჯგუფის შეცვლა: ${channel.title}`);
-  const groupIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  groupIcon.setAttribute('class', 'icon icon-sm');
-  groupIcon.setAttribute('aria-hidden', 'true');
-  const groupUse = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  groupUse.setAttribute('href', '#i-tag');
-  groupIcon.append(groupUse);
-  groupBtn.append(groupIcon);
+  groupBtn.append(iconEl('i-tag', 'icon icon-sm'));
   groupBtn.addEventListener('click', (event) => {
     event.stopPropagation();
     openGroupDialog(channel);
@@ -202,13 +206,7 @@ function buildChannelRow(channel) {
   remove.dataset.removeChannelId = channel.id;
   remove.title = `არხის წაშლა: ${channel.title}`;
   remove.setAttribute('aria-label', `არხის წაშლა: ${channel.title}`);
-  const removeIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  removeIcon.setAttribute('class', 'icon icon-sm');
-  removeIcon.setAttribute('aria-hidden', 'true');
-  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  use.setAttribute('href', '#i-trash');
-  removeIcon.append(use);
-  remove.append(removeIcon);
+  remove.append(iconEl('i-trash', 'icon icon-sm'));
   remove.addEventListener('click', (event) => {
     event.stopPropagation();
     const snapshot = S.detachChannel(state, channel.id);
@@ -347,11 +345,12 @@ function stopPlayerFrame() {
   if (current && current !== 'about:blank') frame.src = 'about:blank';
 }
 function openPlayer(channel, video) {
+  const safeId = encodeURIComponent(video.id);
   playerDialog.classList.toggle('is-short', !!video.short);
   $('#player-title').textContent = video.title;
   $('#player-channel').textContent = channel.title;
-  $('#player-open').href = `https://www.youtube.com/watch?v=${video.id}`;
-  $('#player-frame').src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0`;
+  $('#player-open').href = `https://www.youtube.com/watch?v=${safeId}`;
+  $('#player-frame').src = `https://www.youtube-nocookie.com/embed/${safeId}?autoplay=1&rel=0`;
   openDialog(playerDialog);
   requestAnimationFrame(() => $('#player-close').focus());
 }
@@ -471,7 +470,8 @@ function buildCard(channel, video, index) {
   const trackedChannel = state.channels.some((c) => c.id === channel.id) && (state.videos[channel.id] || []).some((v) => v.id === video.id);
   const saved = S.isSaved(state, video.id);
   const card = el('li', `card ${isNew ? 'is-new' : 'is-seen'}`);
-  const watch = `https://www.youtube.com/watch?v=${video.id}`;
+  const safeId = encodeURIComponent(video.id);
+  const watch = `https://www.youtube.com/watch?v=${safeId}`;
 
   const shot = el('a', 'shot');
   shot.href = watch;
@@ -484,9 +484,10 @@ function buildCard(channel, video, index) {
     openPlayer(channel, video);
   });
   const img = new Image();
-  // Featured card on wide screens: try the hi-res thumbnail for a sharp hero.
-  img.src = (index === 0 && matchMedia('(min-width:981px)').matches)
-    ? `https://i.ytimg.com/vi/${video.id}/maxresdefault.jpg`
+  // Featured card on wide screens: try the hi-res thumbnail for a sharp hero
+  // (skip for Shorts, which rarely have 16:9 maxresdefault thumbnails).
+  img.src = (index === 0 && !video.short && matchMedia('(min-width:981px)').matches)
+    ? `https://i.ytimg.com/vi/${safeId}/maxresdefault.jpg`
     : (video.thumb || S.THUMB(video.id));
   img.alt = '';
   img.loading = index < 6 ? 'eager' : 'lazy';
@@ -501,12 +502,7 @@ function buildCard(channel, video, index) {
   if (isNew) shot.append(el('span', 'badge-new', 'ახალი'));
   const play = el('span', 'play');
   play.setAttribute('aria-hidden', 'true');
-  const playIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  playIcon.setAttribute('class', 'icon');
-  const playUse = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  playUse.setAttribute('href', '#i-play');
-  playIcon.append(playUse);
-  play.append(playIcon);
+  play.append(iconEl('i-play', 'icon'));
   shot.append(play);
   const durationText = H.formatDuration(video.duration);
   if (durationText) shot.append(el('span', 'badge-dur', durationText));
@@ -541,8 +537,11 @@ function buildCard(channel, video, index) {
   body.append(heading);
 
   const meta = el('p', 'meta');
-  meta.append(el('span', null, H.relTime(video.published)));
-  meta.append(el('span', 'sep', '·'));
+  const rel = H.relTime(video.published);
+  if (rel) {
+    meta.append(el('span', null, rel));
+    meta.append(el('span', 'sep', '·'));
+  }
   meta.append(el('span', null, `${(Number(video.views) || 0).toLocaleString('ka-GE')} ნახვა`));
   const mark = el('button', 'mark', isNew ? 'ვნახე' : '✓ ნანახია');
   mark.type = 'button';
@@ -569,13 +568,7 @@ function buildCard(channel, video, index) {
   save.setAttribute('aria-pressed', String(saved));
   save.title = saved ? 'შენახულიდან წაშლა' : 'შენახვა Watch Later-ში';
   save.setAttribute('aria-label', `${saved ? 'შენახულიდან წაშალე' : 'შეინახე Watch Later-ში'}: ${video.title}`);
-  const saveIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  saveIcon.setAttribute('class', 'icon icon-sm');
-  saveIcon.setAttribute('aria-hidden', 'true');
-  const saveUse = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  saveUse.setAttribute('href', '#i-bookmark');
-  saveIcon.append(saveUse);
-  save.append(saveIcon);
+  save.append(iconEl('i-bookmark', 'icon icon-sm'));
   save.addEventListener('click', () => {
     const nowSaved = S.toggleSaved(state, channel, video);
     persistSoon();
@@ -586,13 +579,7 @@ function buildCard(channel, video, index) {
   copy.type = 'button';
   copy.title = 'YouTube-ლინკის კოპირება';
   copy.setAttribute('aria-label', `YouTube-ლინკის კოპირება: ${video.title}`);
-  const copyIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  copyIcon.setAttribute('class', 'icon icon-sm');
-  copyIcon.setAttribute('aria-hidden', 'true');
-  const copyUse = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  copyUse.setAttribute('href', '#i-copy');
-  copyIcon.append(copyUse);
-  copy.append(copyIcon);
+  copy.append(iconEl('i-copy', 'icon icon-sm'));
   copy.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(watch);
@@ -786,6 +773,8 @@ function applyMerged(merged) {
   state.channels = merged.channels;
   state.videos = merged.videos;
   state.saved = merged.saved;
+  state.deletedChannels = merged.deletedChannels || {};
+  state.deletedSaved = merged.deletedSaved || {};
 }
 
 async function syncNow({ silent = false } = {}) {
@@ -812,9 +801,6 @@ async function syncNow({ silent = false } = {}) {
           continue;
         }
         if (put.status !== 200) throw new Error(httpErrorCode(put));
-        syncCfg.rev = put.data.rev;
-      } else {
-        syncCfg.rev = got.data.rev;
       }
       syncCfg.lastSyncAt = new Date().toISOString();
       saveSyncCfg();
@@ -859,7 +845,11 @@ function autoSync() {
 }
 
 function flushSync() {
-  if (!syncCfg.key || syncing) return;
+  if (!syncCfg.key) return;
+  if (syncing) {
+    pendingSync = true;
+    return;
+  }
   lastAutoSync = 0;
   autoSync();
 }
@@ -1085,6 +1075,7 @@ channelDialog.addEventListener('close', () => {
     syncManageMode();
   }
 });
+groupDialog.addEventListener('close', () => { groupTargetId = null; });
 playerDialog.addEventListener('close', stopPlayerFrame);
 
 $('#refresh').addEventListener('click', () => refresh(true));
@@ -1191,7 +1182,7 @@ $('#sync-now').addEventListener('click', () => {
     return;
   }
   if (value !== syncCfg.key) {
-    syncCfg = { key: value, rev: 0, lastSyncAt: null };
+    syncCfg = { key: value, lastSyncAt: null };
     saveSyncCfg();
   }
   syncNow();
@@ -1200,7 +1191,7 @@ $('#sync-now').addEventListener('click', () => {
 $('#sync-key').addEventListener('change', (event) => {
   const value = event.target.value.trim();
   if (value === syncCfg.key) return;
-  syncCfg = { key: value, rev: 0, lastSyncAt: null };
+  syncCfg = { key: value, lastSyncAt: null };
   saveSyncCfg();
   updateSyncUi();
   if (value) syncNow({ silent: true });
@@ -1210,7 +1201,7 @@ $('#sync-off').addEventListener('click', () => {
   clearTimeout(syncTimer);
   syncTimer = null;
   pendingSync = false;
-  syncCfg = { key: '', rev: 0, lastSyncAt: null };
+  syncCfg = { key: '', lastSyncAt: null };
   try { localStorage.removeItem(SYNC_STORE); } catch (_) {}
   $('#sync-key').value = '';
   updateSyncUi();
@@ -1279,7 +1270,7 @@ $('#reset').addEventListener('click', () => {
 
 document.addEventListener('keydown', (event) => {
   const active = document.activeElement;
-  const typing = !!(active && /^(INPUT|TEXTAREA)$/.test(active.tagName));
+  const typing = !!(active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
   if (event.key === 'Escape') {
     if (playerDialog.open) { closeDialog(playerDialog); return; }
     if (groupDialog.open) { closeDialog(groupDialog); return; }
@@ -1301,11 +1292,13 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   const navKey = event.key.toLowerCase();
-  if (navKey === 'j' || navKey === 'k') {
+  const isNext = event.code === 'KeyJ' || navKey === 'j';
+  const isPrev = event.code === 'KeyK' || navKey === 'k';
+  if (isNext || isPrev) {
     const links = [...document.querySelectorAll('#videos .card:not(.skeleton) h2 a')];
     if (!links.length) return;
     const current = links.indexOf(document.activeElement);
-    let next = navKey === 'j' ? (current < 0 ? 0 : current + 1) : (current < 0 ? links.length - 1 : current - 1);
+    let next = isNext ? (current < 0 ? 0 : current + 1) : (current < 0 ? links.length - 1 : current - 1);
     next = Math.max(0, Math.min(links.length - 1, next));
     event.preventDefault();
     links[next].focus({ preventScroll: false });

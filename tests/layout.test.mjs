@@ -123,3 +123,14 @@ test('settings expose sync controls wired to /api/sync', () => {
   assert.match(app, /mergeStates/);
   assert.match(app, /ytk\.sync/);
 });
+
+test('error and offline pages have matching styles in css/style.css', () => {
+  const css = read('css/style.css');
+  const h404 = read('404.html');
+  const hoff = read('offline.html');
+  assert.match(h404, /class="err-page"/);
+  assert.match(hoff, /class="err-page"/);
+  assert.match(hoff, /class="tag"/);
+  assert.match(css, /\.err-page\{/);
+  assert.match(css, /\.tag\{/);
+});

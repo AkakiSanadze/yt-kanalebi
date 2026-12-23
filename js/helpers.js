@@ -95,7 +95,9 @@ export function filterRows(state) {
         title: saved.title,
         published: saved.published,
         views: saved.views,
-        thumb: saved.thumb
+        thumb: saved.thumb,
+        duration: saved.duration || 0,
+        short: !!saved.short
       };
       if (state.settings.onlyNew) {
         const tracked = channelMap.get(saved.channelId);

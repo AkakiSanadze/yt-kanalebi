@@ -28,10 +28,41 @@ function safeThumbUrl(rawThumb, id) {
 
 const blankSettings = () => ({ onlyNew: false, channel: 'all', q: '', lastRefreshAt: null, view: 'feed' });
 
-const blank = () => ({ v: 1, channels: [], videos: {}, saved: [], settings: blankSettings() });
+const blank = () => ({
+  v: 1,
+  channels: [],
+  videos: {},
+  saved: [],
+  deletedChannels: {},
+  deletedSaved: {},
+  settings: blankSettings()
+});
 
-export function normalizeGroupName(raw) {
+const TOMBSTONE_CAP = 500;
+
+function normalizeGroupName(raw) {
   return String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+}
+
+function normalizeTombstones(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const entries = [];
+  for (const [id, at] of Object.entries(raw)) {
+    if (typeof id !== 'string' || !id) continue;
+    const iso = normalizeIso(at);
+    if (iso) entries.push([id, iso]);
+  }
+  entries.sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const out = {};
+  for (const [id, iso] of entries.slice(0, TOMBSTONE_CAP)) out[id] = iso;
+  return out;
+}
+
+function bumpAfter(nowIso, prevIso) {
+  const clean = normalizeIso(nowIso) || new Date().toISOString();
+  if (!prevIso || clean > prevIso) return clean;
+  const ms = Date.parse(prevIso);
+  return Number.isFinite(ms) ? new Date(ms + 1).toISOString() : clean;
 }
 
 function normalizeIdList(raw) {
@@ -170,6 +201,8 @@ export function load() {
       channels,
       videos,
       saved: normalizeSaved(raw.saved),
+      deletedChannels: normalizeTombstones(raw.deletedChannels),
+      deletedSaved: normalizeTombstones(raw.deletedSaved),
       settings: normalizeSettings(raw.settings, channels)
     };
   } catch (_) {
@@ -187,6 +220,8 @@ export function importState(raw, baseSettings) {
     channels,
     videos,
     saved: normalizeSaved(raw && raw.saved),
+    deletedChannels: normalizeTombstones(raw && raw.deletedChannels),
+    deletedSaved: normalizeTombstones(raw && raw.deletedSaved),
     settings: normalizeSettings(merged, channels)
   };
 }
@@ -204,10 +239,15 @@ export function clear() {
   try { localStorage.removeItem(KEY); } catch (_) {}
 }
 
-export function addChannel(state, channel) {
+export function addChannel(state, channel, nowIso = new Date().toISOString()) {
   const clean = normalizeChannel(channel);
   if (!clean) return false;
   if (state.channels.some((c) => c.id === clean.id)) return false;
+  const deleted = state.deletedChannels && state.deletedChannels[clean.id];
+  if (deleted) {
+    clean.addedAt = bumpAfter(nowIso, deleted);
+    delete state.deletedChannels[clean.id];
+  }
   state.channels.push(clean);
   return true;
 }
@@ -218,37 +258,45 @@ export function renameChannel(state, id, title) {
   if (c && clean && clean !== c.title) c.title = clean;
 }
 
-export function removeChannel(state, id) {
-  state.channels = state.channels.filter((c) => c.id !== id);
-  delete state.videos[id];
-  if (state.settings.channel === id) state.settings.channel = 'all';
-}
-
-export function detachChannel(state, id) {
+export function detachChannel(state, id, nowIso = new Date().toISOString()) {
   const index = state.channels.findIndex((c) => c.id === id);
   if (index === -1) return null;
   const [channel] = state.channels.splice(index, 1);
+  if (!state.deletedChannels || typeof state.deletedChannels !== 'object') state.deletedChannels = {};
+  const prevDeletedAt = state.deletedChannels[id] || null;
+  const deletedAt = bumpAfter(nowIso, channel.addedAt);
+  state.deletedChannels[id] = prevDeletedAt && prevDeletedAt > deletedAt ? prevDeletedAt : deletedAt;
   const snapshot = {
     index,
     wasSelected: state.settings.channel === id,
+    prevDeletedAt,
+    deletedAt: state.deletedChannels[id],
     channel: JSON.parse(JSON.stringify(channel)),
     videos: JSON.parse(JSON.stringify(state.videos[id] || []))
   };
   delete state.videos[id];
-  if (snapshot.wasSelected) state.settings.channel = 'all';
+  if (state.settings.channel === id) state.settings.channel = 'all';
   return snapshot;
 }
 
-export function restoreChannel(state, snapshot) {
+export function restoreChannel(state, snapshot, nowIso = new Date().toISOString()) {
   if (!snapshot || !snapshot.channel || typeof snapshot.channel.id !== 'string') return false;
   if (state.channels.some((c) => c.id === snapshot.channel.id)) return false;
+  const restored = JSON.parse(JSON.stringify(snapshot.channel));
+  if (snapshot.deletedAt && (!restored.addedAt || restored.addedAt <= snapshot.deletedAt)) {
+    restored.addedAt = bumpAfter(nowIso, snapshot.deletedAt);
+  }
+  if (state.deletedChannels && typeof state.deletedChannels === 'object') {
+    if (snapshot.prevDeletedAt) state.deletedChannels[restored.id] = snapshot.prevDeletedAt;
+    else delete state.deletedChannels[restored.id];
+  }
   const at = Math.max(
     0,
     Math.min(Number.isInteger(snapshot.index) ? snapshot.index : state.channels.length, state.channels.length)
   );
-  state.channels.splice(at, 0, JSON.parse(JSON.stringify(snapshot.channel)));
-  state.videos[snapshot.channel.id] = JSON.parse(JSON.stringify(Array.isArray(snapshot.videos) ? snapshot.videos : []));
-  if (snapshot.wasSelected) state.settings.channel = snapshot.channel.id;
+  state.channels.splice(at, 0, restored);
+  state.videos[restored.id] = JSON.parse(JSON.stringify(Array.isArray(snapshot.videos) ? snapshot.videos : []));
+  if (snapshot.wasSelected) state.settings.channel = restored.id;
   return true;
 }
 
@@ -258,11 +306,18 @@ export function isSaved(state, videoId) {
 
 export function toggleSaved(state, channel, video, nowIso = new Date().toISOString()) {
   if (!Array.isArray(state.saved)) state.saved = [];
+  if (!state.deletedSaved || typeof state.deletedSaved !== 'object') state.deletedSaved = {};
   const idx = state.saved.findIndex((s) => s.videoId === video.id);
   if (idx !== -1) {
-    state.saved.splice(idx, 1);
+    const [removed] = state.saved.splice(idx, 1);
+    const deletedAt = bumpAfter(nowIso, removed && removed.savedAt);
+    const prev = state.deletedSaved[video.id];
+    state.deletedSaved[video.id] = prev && prev > deletedAt ? prev : deletedAt;
     return false;
   }
+  const prevDeleted = state.deletedSaved[video.id];
+  const savedAt = bumpAfter(nowIso, prevDeleted);
+  delete state.deletedSaved[video.id];
   state.saved.unshift({
     channelId: channel.id,
     channelTitle: channel.title,
@@ -273,8 +328,9 @@ export function toggleSaved(state, channel, video, nowIso = new Date().toISOStri
     thumb: safeThumbUrl(video.thumb, video.id),
     duration: normalizeDuration(video.duration),
     short: !!video.short,
-    savedAt: normalizeIso(nowIso) || new Date().toISOString()
+    savedAt
   });
+  if (state.saved.length > SAVED_CAP) state.saved.length = SAVED_CAP;
   return true;
 }
 
@@ -367,27 +423,6 @@ export function channelIds(state) {
   return state.settings.channel === 'all' ? state.channels.map((c) => c.id) : [state.settings.channel];
 }
 
-export function setVideoMeta(state, videoId, duration) {
-  const secs = normalizeDuration(duration);
-  if (!videoId || !secs) return false;
-  let changed = false;
-  for (const list of Object.values(state.videos || {})) {
-    for (const video of list || []) {
-      if (video.id === videoId && !video.duration) {
-        video.duration = secs;
-        changed = true;
-      }
-    }
-  }
-  for (const item of state.saved || []) {
-    if (item.videoId === videoId && !item.duration) {
-      item.duration = secs;
-      changed = true;
-    }
-  }
-  return changed;
-}
-
 function preferText(a, b) {
   const x = String(a || '').trim();
   const y = String(b || '').trim();
@@ -426,7 +461,7 @@ function mergeChannel(a, b) {
     title: preferText(a.title, b.title) || a.id,
     url: a.url || b.url,
     ...mergeGroup(a, b),
-    addedAt: earlierIso(a.addedAt, b.addedAt),
+    addedAt: newerIso(a.addedAt, b.addedAt) || '',
     lastSeenAt: newerIso(a.lastSeenAt, b.lastSeenAt),
     seenIds: [...seenSet].sort(),
     unseenIds: [...unseenSet].sort()
@@ -456,20 +491,38 @@ function mergeSaved(a, b) {
     thumb: preferText(a.thumb, b.thumb),
     duration: Math.max(normalizeDuration(a.duration), normalizeDuration(b.duration)),
     short: !!(a.short || b.short),
-    savedAt: earlierIso(a.savedAt, b.savedAt)
+    savedAt: newerIso(a.savedAt, b.savedAt) || ''
   };
 }
 
+function mergeTombstones(a, b) {
+  const left = normalizeTombstones(a);
+  const right = normalizeTombstones(b);
+  const merged = { ...left };
+  for (const [id, iso] of Object.entries(right)) {
+    merged[id] = newerIso(merged[id], iso);
+  }
+  return normalizeTombstones(merged);
+}
+
 // ღრუბელში ინახება მხოლოდ ნამდვილი მონაცემები — არხები (ჯგუფებით/ნანახის ნიშნებით) და
-// Watch Later. ვიდეოების ქეში (CAP × არხები, ასობით კილობაიტი) არ სინქრონდება: ყოველი
-// მოწყობილობა მას ჩვეულებრივი refresh-ით თავად ივსებს.
+// Watch Later (პლუს წაშლის tombstone-ები, თუ არსებობს). ვიდეოების ქეში არ სინქრონდება:
+// ყოველი მოწყობილობა მას ჩვეულებრივი refresh-ით თავად ივსებს.
 export function syncPayloadState(state) {
-  return { channels: state.channels || [], saved: state.saved || [] };
+  const payload = { channels: state.channels || [], saved: state.saved || [] };
+  const deletedChannels = normalizeTombstones(state.deletedChannels);
+  const deletedSaved = normalizeTombstones(state.deletedSaved);
+  if (Object.keys(deletedChannels).length) payload.deletedChannels = deletedChannels;
+  if (Object.keys(deletedSaved).length) payload.deletedSaved = deletedSaved;
+  return payload;
 }
 
 export function mergeStates(local, remote) {
   const left = local || blank();
   const right = remote && typeof remote === 'object' ? remote : blank();
+
+  const deletedChannels = mergeTombstones(left.deletedChannels, right.deletedChannels);
+  const deletedSaved = mergeTombstones(left.deletedSaved, right.deletedSaved);
 
   const chMap = new Map();
   for (const c of left.channels || []) if (c && c.id) chMap.set(c.id, c);
@@ -477,12 +530,17 @@ export function mergeStates(local, remote) {
     if (!c || typeof c.id !== 'string' || !c.id) continue;
     chMap.set(c.id, chMap.has(c.id) ? mergeChannel(chMap.get(c.id), c) : c);
   }
-  const channels = [...chMap.values()].sort((a, b) => {
-    const aa = a.addedAt || '';
-    const bb = b.addedAt || '';
-    if (aa !== bb) return aa < bb ? -1 : 1;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  });
+  const channels = [...chMap.values()]
+    .filter((c) => {
+      const del = deletedChannels[c.id];
+      return !del || (c.addedAt && c.addedAt > del);
+    })
+    .sort((a, b) => {
+      const aa = a.addedAt || '';
+      const bb = b.addedAt || '';
+      if (aa !== bb) return aa < bb ? -1 : 1;
+      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    });
 
   const videos = {};
   for (const [cid, list] of Object.entries(left.videos || {})) videos[cid] = [...(list || [])];
@@ -501,12 +559,21 @@ export function mergeStates(local, remote) {
     if (!s || typeof s.videoId !== 'string' || !s.videoId) continue;
     savedMap.set(s.videoId, savedMap.has(s.videoId) ? mergeSaved(savedMap.get(s.videoId), s) : s);
   }
-  const saved = [...savedMap.values()].sort((a, b) => {
-    const aa = a.savedAt || '';
-    const bb = b.savedAt || '';
-    if (aa === bb) return 0;
-    return aa < bb ? 1 : -1;
-  });
+  const saved = [...savedMap.values()]
+    .filter((s) => {
+      const del = deletedSaved[s.videoId];
+      return !del || (s.savedAt && s.savedAt > del);
+    })
+    .sort((a, b) => {
+      const aa = a.savedAt || '';
+      const bb = b.savedAt || '';
+      if (aa === bb) return 0;
+      return aa < bb ? 1 : -1;
+    });
 
-  return importState({ channels, videos, saved }, left.settings);
+  // Clean tombstones that have been superseded by a newer re-add / re-save.
+  for (const c of channels) delete deletedChannels[c.id];
+  for (const s of saved) delete deletedSaved[s.videoId];
+
+  return importState({ channels, videos, saved, deletedChannels, deletedSaved }, left.settings);
 }

@@ -50,8 +50,12 @@ module.exports = async function (req, res) {
     }
   }));
 
-  const failed = Object.values(results).some((r) => !r.ok);
+  const values = Object.values(results);
+  const failed = values.some((r) => !r.ok);
+  const usedHtml = values.some((r) => r.ok && r.source === 'html');
   send(200, { results }, failed
     ? 'public, max-age=60, s-maxage=60'
-    : 'public, max-age=60, s-maxage=600, stale-while-revalidate=1800');
+    : usedHtml
+      ? 'public, max-age=60, s-maxage=300, stale-while-revalidate=1800'
+      : 'public, max-age=60, s-maxage=600, stale-while-revalidate=1800');
 };

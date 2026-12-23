@@ -91,13 +91,10 @@ test('api/feed returns 504 on timeout/abort', async () => {
 
 test('api/feed resolves handle and returns parsed feed with cache headers and no wildcard CORS', async () => {
   const id = 'UC_x5XG1OV2P6uZZ5FSM9Ttw';
-  const calls = [];
   const r = await runHandler({ method: 'GET', url: '/?url=@GoogleDevelopers' }, async (url) => {
-    calls.push(url);
-    if (calls.length === 1) {
-      return { ok: true, status: 200, text: async () => `<link rel="canonical" href="https://www.youtube.com/channel/${id}">` };
-    }
-    return { ok: true, status: 200, text: async () => XML };
+    if (url.includes('/feeds/videos.xml')) return { ok: true, status: 200, text: async () => XML };
+    if (url.endsWith('/videos')) return { ok: false, status: 503 };
+    return { ok: true, status: 200, text: async () => `<link rel="canonical" href="https://www.youtube.com/channel/${id}">` };
   });
   assert.equal(r.status, 200);
   assert.equal(r.headers['Access-Control-Allow-Origin'], undefined);
@@ -114,7 +111,7 @@ test('api/feed falls back to channel HTML when RSS is down (503) and returns 200
   const calls = [];
   const r = await runHandler({ method: 'GET', url: `/?url=${id}` }, async (url) => {
     calls.push(url);
-    if (calls.length === 1) return { ok: false, status: 503, text: async () => 'server error' };
+    if (url.includes('/feeds/videos.xml')) return { ok: false, status: 503, text: async () => 'server error' };
     return { ok: true, status: 200, text: async () => HTML };
   });
   assert.equal(r.status, 200);
@@ -122,16 +119,14 @@ test('api/feed falls back to channel HTML when RSS is down (503) and returns 200
   assert.equal(r.json.channel.id, id);
   assert.equal(r.json.channel.title, 'Test & HTML Channel');
   assert.equal(r.json.items.length, 3);
-  assert.match(calls[1], /\/videos$/);
+  assert.ok(calls.some((u) => u.endsWith('/videos')));
 });
 
 test('api/feed falls back to channel HTML when RSS returns an HTML error page', async () => {
   const id = 'UC_x5XG1OV2P6uZZ5FSM9Ttw';
   const HTML = fs.readFileSync(path.join(process.cwd(), 'tests', 'fixtures', 'channel.html'), 'utf8');
-  const calls = [];
   const r = await runHandler({ method: 'GET', url: `/?url=${id}` }, async (url) => {
-    calls.push(url);
-    if (calls.length === 1) return { ok: true, status: 200, text: async () => '<!doctype html><html>consent</html>' };
+    if (url.includes('/feeds/videos.xml')) return { ok: true, status: 200, text: async () => '<!doctype html><html>consent</html>' };
     return { ok: true, status: 200, text: async () => HTML };
   });
   assert.equal(r.status, 200);
@@ -150,10 +145,8 @@ test('api/feed returns 502 FEED_FAILED when RSS fails and fallback page is unrea
 test('api/feed falls back to channel HTML when RSS times out', async () => {
   const id = 'UC_x5XG1OV2P6uZZ5FSM9Ttw';
   const HTML = fs.readFileSync(path.join(process.cwd(), 'tests', 'fixtures', 'channel.html'), 'utf8');
-  let n = 0;
-  const r = await runHandler({ method: 'GET', url: `/?url=${id}` }, async () => {
-    n++;
-    if (n === 1) {
+  const r = await runHandler({ method: 'GET', url: `/?url=${id}` }, async (url) => {
+    if (url.includes('/feeds/videos.xml')) {
       const err = new Error('timed out');
       err.name = 'TimeoutError';
       throw err;
@@ -249,6 +242,19 @@ test('api/feed enriches RSS items with durations from the channel videos page', 
   assert.equal(byId.get('aaabbbcccdd').short, false);
   assert.equal(byId.get('eeefffggghh').duration, 46);
   assert.equal(byId.get('eeefffggghh').short, true);
+});
+
+test('api/feeds uses shorter cache when any channel falls back to HTML', async () => {
+  const id = 'UC_x5XG1OV2P6uZZ5FSM9Ttw';
+  const HTML = fs.readFileSync(path.join(process.cwd(), 'tests', 'fixtures', 'channel.html'), 'utf8');
+  const r = await runBatch({ method: 'GET', url: `/?ids=${id}` }, async (url) => {
+    if (url.includes('/feeds/videos.xml')) return { ok: false, status: 503 };
+    return { ok: true, status: 200, text: async () => HTML };
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.results[id].ok, true);
+  assert.equal(r.json.results[id].source, 'html');
+  assert.match(r.headers['Cache-Control'], /s-maxage=300\b/);
 });
 
 test('api/feed keeps RSS items when the videos page is unusable', async () => {

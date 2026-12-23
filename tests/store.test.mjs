@@ -62,15 +62,16 @@ test('unread counts only videos newer than lastSeenAt', () => {
   assert.equal(S.unread(s), 1);
 });
 
-test('removeChannel drops videos and resets filter', () => {
+test('detachChannel drops videos, records tombstone and resets filter', () => {
   const s = fresh();
-  S.addChannel(s, { id: 'UC1' });
+  S.addChannel(s, { id: 'UC1', addedAt: '2026-12-01T00:00:00Z' });
   S.addVideos(s, 'UC1', [{ id: 'a', published: '2026-12-01T00:00:00+00:00' }]);
   s.settings.channel = 'UC1';
-  S.removeChannel(s, 'UC1');
+  S.detachChannel(s, 'UC1', '2026-12-10T00:00:00Z');
   assert.equal(s.channels.length, 0);
   assert.equal(s.videos.UC1, undefined);
   assert.equal(s.settings.channel, 'all');
+  assert.equal(s.deletedChannels.UC1, '2026-12-10T00:00:00.000Z');
 });
 
 test('detachChannel returns snapshot and restoreChannel restores order, videos and selection', () => {
@@ -103,7 +104,7 @@ test('restoreChannel refuses duplicate id and detachChannel rejects unknown ids'
   assert.equal(s.channels.length, 1);
 });
 
-test('toggleSaved snapshots a video and removes it on second toggle', () => {
+test('toggleSaved snapshots a video, enforces SAVED_CAP and tracks tombstones', () => {
   const s = fresh();
   S.addChannel(s, { id: 'UC1', title: 'Tech' });
   S.addVideos(s, 'UC1', [{ id: 'v1', title: 'One', published: '2026-12-01T00:00:00Z', views: 5 }]);
@@ -115,8 +116,20 @@ test('toggleSaved snapshots a video and removes it on second toggle', () => {
   assert.equal(s.saved.length, 1);
   assert.equal(s.saved[0].channelTitle, 'Tech');
   assert.equal(s.saved[0].savedAt, '2026-12-12T00:00:00.000Z');
-  assert.equal(S.toggleSaved(s, ch, video), false);
+  assert.equal(S.toggleSaved(s, ch, video, '2026-12-13T00:00:00Z'), false);
   assert.equal(s.saved.length, 0);
+  assert.equal(s.deletedSaved.v1, '2026-12-13T00:00:00.000Z');
+
+  // Re-saving clears the tombstone and bumps savedAt strictly past deletion.
+  assert.equal(S.toggleSaved(s, ch, video, '2026-12-13T00:00:00Z'), true);
+  assert.equal(s.deletedSaved.v1, undefined);
+  assert.ok(s.saved[0].savedAt > '2026-12-13T00:00:00.000Z');
+
+  // Cap at 500 items immediately in memory.
+  for (let i = 0; i < 510; i++) {
+    S.toggleSaved(s, ch, { id: 'cap' + i, title: 'T', published: '2026-12-01T00:00:00Z' }, '2026-12-14T00:00:00Z');
+  }
+  assert.equal(s.saved.length, 500);
 });
 
 test('load normalizes saved snapshots and saved view', () => {
@@ -333,22 +346,6 @@ test('toggleSaved snapshots duration and short', () => {
   S.toggleSaved(s, s.channels[0], s.videos.UC1[0], '2026-12-12T00:00:00Z');
   assert.equal(s.saved[0].duration, 46);
   assert.equal(s.saved[0].short, true);
-});
-
-test('setVideoMeta patches matching videos across channels and saved entries', () => {
-  const s = fresh();
-  S.addChannel(s, { id: 'UC1', title: 'A' });
-  S.addChannel(s, { id: 'UC2', title: 'B' });
-  S.addVideos(s, 'UC1', [{ id: 'v1', title: 'One', published: '2026-12-01T00:00:00Z' }]);
-  S.addVideos(s, 'UC2', [{ id: 'v1', title: 'One', published: '2026-12-01T00:00:00Z' }]);
-  S.toggleSaved(s, s.channels[0], s.videos.UC1[0], '2026-12-12T00:00:00Z');
-  assert.equal(S.setVideoMeta(s, 'v1', 319), true);
-  assert.equal(s.videos.UC1[0].duration, 319);
-  assert.equal(s.videos.UC2[0].duration, 319);
-  assert.equal(s.saved[0].duration, 319);
-  assert.equal(S.setVideoMeta(s, 'v1', 400), false);
-  assert.equal(S.setVideoMeta(s, 'missing', 100), false);
-  assert.equal(S.setVideoMeta(s, 'v1', 0), false);
 });
 
 test('setChannelGroup records groupAt and rejects unknown channels', () => {

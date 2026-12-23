@@ -40,9 +40,6 @@ function makeGithub(initial = null, options = {}) {
   };
   const fetchImpl = async (url, opts = {}) => {
     store.calls.push({ url, opts });
-    if (url.includes('debug.json')) {
-      return { ok: false, status: 404, json: async () => ({}) };
-    }
     if (url.includes('/git/blobs/')) {
       if (!store.doc) return { ok: false, status: 404, json: async () => ({}) };
       return { ok: true, status: 200, arrayBuffer: async () => store.doc.buffer.slice(store.doc.byteOffset, store.doc.byteOffset + store.doc.byteLength) };
@@ -256,10 +253,48 @@ test('api/sync accepts a compact state without the videos cache', async () => {
   setEnv();
   try {
     const gh = makeGithub(null);
-    const compact = { channels: [{ id: 'UC1', title: 'A', seenIds: ['v1'] }], saved: [{ videoId: 'v1' }] };
+    const compact = {
+      channels: [{ id: 'UC1', title: 'A', seenIds: ['v1'] }],
+      saved: [{ videoId: 'v1' }],
+      deletedChannels: { UC2: '2026-12-20T00:00:00.000Z' },
+      deletedSaved: { v2: '2026-12-21T00:00:00.000Z' }
+    };
     const r = await runSync(keyed('PUT', { rev: 0, state: compact }), gh.fetchImpl);
     assert.equal(r.status, 200);
     const back = await runSync(keyed('GET'), gh.fetchImpl);
     assert.deepEqual(back.json.state, compact);
+    assert.equal(gh.store.calls.some((c) => c.url.includes('debug.json')), false);
+  } finally { clearEnv(); }
+});
+
+test('api/sync returns 413 for oversized UTF-8 stream and does not write debug.json on 401', async () => {
+  setEnv();
+  try {
+    const gh = makeGithub(null);
+    const r401 = await runSync({ method: 'GET', headers: { 'x-sync-key': 'wrong' } }, gh.fetchImpl);
+    assert.equal(r401.status, 401);
+    assert.equal(gh.store.calls.length, 0);
+
+    // Georgian chars are 3 UTF-8 bytes each, so ~1.2M chars exceed 3MB UTF-8 limit.
+    const georgian = { channels: [{ id: 'UC1', title: 'ა'.repeat(1_200_000) }], saved: [] };
+    const rUtf8 = await runSync(keyed('PUT', { rev: 0, state: georgian }), gh.fetchImpl);
+    assert.equal(rUtf8.status, 413);
+    assert.equal(rUtf8.json.error, 'TOO_LARGE');
+
+    const streamBody = JSON.stringify({ rev: 0, state: georgian });
+    const streamReq = {
+      method: 'PUT',
+      headers: { 'x-sync-key': KEY },
+      async *[Symbol.asyncIterator]() {
+        yield Buffer.from(streamBody, 'utf8');
+      }
+    };
+    const rStream = await runSync(streamReq, gh.fetchImpl);
+    assert.equal(rStream.status, 413);
+    assert.equal(rStream.json.error, 'TOO_LARGE');
+
+    const badTombstones = await runSync(keyed('PUT', { rev: 0, state: { channels: [], saved: [], deletedChannels: [] } }), gh.fetchImpl);
+    assert.equal(badTombstones.status, 400);
+    assert.equal(badTombstones.json.error, 'BAD_BODY');
   } finally { clearEnv(); }
 });

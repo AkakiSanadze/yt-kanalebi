@@ -38,7 +38,7 @@
   --rail-w:296px;
   --content-max:1440px;
   --ease:cubic-bezier(.2,.7,.2,1);
-  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s8:56px;
+  --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s8:56px;
   --font-sans: 'Noto Sans Georgian', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
 }
 

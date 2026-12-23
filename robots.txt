@@ -1,3 +1,2 @@
 User-agent: *
-Allow: /
-Sitemap: https://yt-kanalebi.vercel.app/sitemap.xml
+Disallow: /

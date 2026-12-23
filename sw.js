@@ -1,4 +1,4 @@
-const CACHE = 'ytk-v24';
+const CACHE = 'ytk-v25';
 const SHELL = [
   '/',
   '/index.html',
@@ -52,6 +52,6 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request).then((hit) => hit || (event.request.mode === 'navigate' ? caches.match('/offline.html') : Response.error())))
+      .catch(() => caches.match(event.request, { ignoreSearch: true }).then((hit) => hit || (event.request.mode === 'navigate' ? caches.match('/offline.html') : Response.error())))
   );
 });

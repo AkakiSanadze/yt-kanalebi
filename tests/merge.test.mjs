@@ -10,7 +10,13 @@ globalThis.localStorage = {
 
 const S = await import('../js/store.js');
 
-const slim = (s) => ({ channels: s.channels, videos: s.videos, saved: s.saved });
+const slim = (s) => ({
+  channels: s.channels,
+  videos: s.videos,
+  saved: s.saved,
+  deletedChannels: s.deletedChannels,
+  deletedSaved: s.deletedSaved
+});
 
 function makeA() {
   const s = S.load();
@@ -59,7 +65,7 @@ test('mergeStates unions videos and saved entries keeping the richest metadata',
   assert.equal(m.saved.length, 1);
   assert.equal(m.saved[0].duration, 319);
   assert.equal(m.saved[0].short, true);
-  assert.equal(m.saved[0].savedAt, '2026-12-11T00:00:00.000Z');
+  assert.equal(m.saved[0].savedAt, '2026-12-13T00:00:00.000Z');
 });
 
 test('mergeStates is commutative, idempotent and absorbs already-merged states', () => {
@@ -107,3 +113,33 @@ test('syncPayloadState keeps only channels and saved, never the videos cache', (
 function syncPayloadWithVideos(s) {
   return { channels: s.channels, videos: s.videos, saved: s.saved };
 }
+
+test('mergeStates propagates deleted channels and saved videos via tombstones', () => {
+  const a = makeA();
+  const b = makeA();
+  S.detachChannel(b, 'UC2', '2026-12-15T00:00:00Z');
+  S.toggleSaved(b, b.channels[0], b.videos.UC1.find((v) => v.id === 'v1'), '2026-12-16T00:00:00Z');
+
+  const ab = S.mergeStates(a, S.syncPayloadState(b));
+  const ba = S.mergeStates(b, S.syncPayloadState(a));
+  assert.deepEqual(ab.channels.map((c) => c.id), ['UC1']);
+  assert.equal(ab.videos.UC2, undefined);
+  assert.equal(ab.saved.length, 0);
+  assert.equal(ab.deletedChannels.UC2, '2026-12-15T00:00:00.000Z');
+  assert.equal(ab.deletedSaved.v1, '2026-12-16T00:00:00.000Z');
+  assert.deepEqual(ab.channels, ba.channels);
+  assert.deepEqual(ab.saved, ba.saved);
+  assert.deepEqual(ab.deletedChannels, ba.deletedChannels);
+  assert.deepEqual(ab.deletedSaved, ba.deletedSaved);
+
+  // Re-adding after deletion supersedes the tombstone across syncs.
+  const aAfterSync = S.mergeStates(a, S.syncPayloadState(ab));
+  S.addChannel(aAfterSync, { id: 'UC2', title: 'Beta' }, '2026-12-20T00:00:00Z');
+  S.toggleSaved(aAfterSync, aAfterSync.channels[0], { id: 'v1', title: 'One', published: '2026-12-05T00:00:00Z' }, '2026-12-21T00:00:00Z');
+  const readded = S.mergeStates(aAfterSync, S.syncPayloadState(ab));
+  assert.ok(readded.channels.some((c) => c.id === 'UC2'));
+  assert.equal(readded.deletedChannels.UC2, undefined);
+  assert.equal(readded.saved.length, 1);
+  assert.equal(readded.deletedSaved.v1, undefined);
+  assert.deepEqual(Object.keys(S.syncPayloadState(readded)).sort(), ['channels', 'saved']);
+});
