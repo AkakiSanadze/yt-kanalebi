@@ -298,3 +298,16 @@ test('api/sync returns 413 for oversized UTF-8 stream and does not write debug.j
     assert.equal(badTombstones.json.error, 'BAD_BODY');
   } finally { clearEnv(); }
 });
+
+test('api/sync trims whitespace from env vars', async () => {
+  process.env.SYNC_GITHUB_TOKEN = '  ghp_trim  \n';
+  process.env.SYNC_REPO = ' someone/repo\n';
+  process.env.SYNC_KEY = ` ${KEY}\n`;
+  try {
+    const gh = makeGithub(null);
+    const r = await runSync(keyed('GET'), gh.fetchImpl);
+    assert.equal(r.status, 200);
+    assert.match(gh.store.calls[0].url, /someone\/repo\/contents\/state\.json$/);
+    assert.equal(gh.store.calls[0].opts.headers.Authorization, 'Bearer ghp_trim');
+  } finally { clearEnv(); }
+});

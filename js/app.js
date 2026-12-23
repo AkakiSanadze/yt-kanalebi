@@ -184,7 +184,9 @@ function buildChannelRow(channel) {
   select.dataset.channelId = channel.id;
   select.setAttribute('aria-pressed', String(state.settings.channel === channel.id));
   select.title = channel.title;
-  select.append(el('span', 'channel-name', channel.title));
+  const monogram = el('span', 'channel-monogram', Array.from(channel.title.trim() || '#')[0].toUpperCase());
+  monogram.setAttribute('aria-hidden', 'true');
+  select.append(monogram, el('span', 'channel-name', channel.title));
   const unread = S.unread(state, channel.id);
   if (unread) select.append(unreadBadge(unread));
   select.addEventListener('click', () => {
@@ -368,16 +370,19 @@ function openDialog(dialog) {
   if (dialog && !dialog.open) dialog.showModal();
 }
 function stopPlayerFrame() {
+  activePlayerUrl = '';
   const frame = $('#player-frame');
   const current = frame && frame.getAttribute('src');
   if (current && current !== 'about:blank') frame.src = 'about:blank';
 }
+let activePlayerUrl = '';
 function openPlayer(channel, video) {
   const safeId = encodeURIComponent(video.id);
+  activePlayerUrl = `https://www.youtube.com/watch?v=${safeId}`;
   playerDialog.classList.toggle('is-short', !!video.short);
   $('#player-title').textContent = video.title;
   $('#player-channel').textContent = channel.title;
-  $('#player-open').href = `https://www.youtube.com/watch?v=${safeId}`;
+  $('#player-open').href = activePlayerUrl;
   $('#player-frame').src = `https://www.youtube-nocookie.com/embed/${safeId}?autoplay=1&rel=0`;
   openDialog(playerDialog);
   requestAnimationFrame(() => $('#player-close').focus());
@@ -494,6 +499,13 @@ function loadMore() {
   }
 }
 
+function hasHeroCard() {
+  return (state.settings.view || 'feed') === 'feed'
+    && (state.settings.layout || 'grid') === 'grid'
+    && state.settings.channel === 'all'
+    && !state.settings.q.trim();
+}
+
 function buildCard(channel, video, index) {
   const isNew = S.isNew(channel, video);
   const trackedChannel = state.channels.some((c) => c.id === channel.id) && (state.videos[channel.id] || []).some((v) => v.id === video.id);
@@ -513,9 +525,9 @@ function buildCard(channel, video, index) {
     openPlayer(channel, video);
   });
   const img = new Image();
-  // Featured card on wide screens: try the hi-res thumbnail for a sharp hero
-  // (skip for Shorts, which rarely have 16:9 maxresdefault thumbnails).
-  img.src = (index === 0 && !video.short && matchMedia('(min-width:981px)').matches)
+  // Featured hero card on wide screens: try the hi-res thumbnail for a sharp hero
+  // (skip for non-hero views and Shorts, which rarely have 16:9 maxresdefault thumbnails).
+  img.src = (index === 0 && hasHeroCard() && !video.short && matchMedia('(min-width:981px)').matches)
     ? `https://i.ytimg.com/vi/${safeId}/maxresdefault.jpg`
     : (video.thumb || S.THUMB(video.id));
   img.alt = '';
@@ -568,10 +580,10 @@ function buildCard(channel, video, index) {
   const meta = el('p', 'meta');
   const rel = H.relTime(video.published);
   if (rel) {
-    meta.append(el('span', null, rel));
+    meta.append(el('span', 'meta-date', rel));
     meta.append(el('span', 'sep', '·'));
   }
-  meta.append(el('span', null, `${(Number(video.views) || 0).toLocaleString('ka-GE')} ნახვა`));
+  meta.append(el('span', 'meta-views', `${(Number(video.views) || 0).toLocaleString('ka-GE')} ნახვა`));
   const mark = el('button', 'mark', isNew ? 'ვნახე' : '✓ ნანახია');
   mark.type = 'button';
   mark.disabled = !trackedChannel;
@@ -634,6 +646,9 @@ function renderVideos(resetPaging = false) {
   if (resetPaging) shownCount = 0;
   $('#count').textContent = `${rows.length} ვიდეო`;
 
+  const isList = (state.settings.layout || 'grid') === 'list';
+  list.classList.toggle('is-list', isList);
+  list.classList.toggle('has-hero', hasHeroCard() && rows.length > 0);
   list.textContent = '';
   list.classList.toggle('enter', enterNext);
   if (enterNext) enterNext = false;
@@ -729,6 +744,19 @@ function render(resetPaging = false) {
     : (current ? current.title : 'ყველა არხი');
   const refreshed = state.settings.lastRefreshAt ? H.relTime(state.settings.lastRefreshAt) : '';
   $('#last-refresh').textContent = refreshed ? `განახლდა ${refreshed}` : 'ჯერ არ განახლებულა';
+  const isList = (state.settings.layout || 'grid') === 'list';
+  const layoutLabel = isList ? 'ბადის ხედი' : 'სიის ხედი';
+  const layoutIcon = isList ? '#i-grid' : '#i-list';
+  for (const [btnId, labelId] of [['#layout-toggle', null], ['#layout-toggle-mobile', '#layout-toggle-mobile-label']]) {
+    const btn = $(btnId);
+    if (!btn) continue;
+    btn.setAttribute('aria-pressed', String(isList));
+    btn.setAttribute('aria-label', layoutLabel);
+    if (!labelId) btn.title = layoutLabel;
+    const use = btn.querySelector('use');
+    if (use) use.setAttribute('href', layoutIcon);
+    if (labelId && $(labelId)) $(labelId).textContent = layoutLabel;
+  }
   const markLabel = state.settings.channel === 'all' ? 'ყველა ნანახად' : 'არხი ნანახად';
   const markAria = savedView
     ? 'შენახულ ხედში მიუწვდომელია'
@@ -813,6 +841,7 @@ async function syncNow({ silent = false } = {}) {
     return;
   }
   syncing = true;
+  let dirty = false;
   updateSyncUi('სინქრონდება…');
   try {
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -823,6 +852,7 @@ async function syncNow({ silent = false } = {}) {
       const mergedJson = JSON.stringify(syncPayload(merged));
       const remoteJson = got.data.state === null ? null : JSON.stringify(got.data.state);
       applyMerged(merged);
+      dirty = true;
       if (remoteJson !== mergedJson) {
         const put = await syncRequest('PUT', { rev: got.data.rev, state: syncPayload() });
         if (put.status === 409) {
@@ -834,6 +864,7 @@ async function syncNow({ silent = false } = {}) {
       syncCfg.lastSyncAt = new Date().toISOString();
       saveSyncCfg();
       if (!S.save(state)) toast('მეხსიერება აივსო — წაშალე ძველი არხი ან გააკეთე ექსპორტი');
+      dirty = false;
       render();
       updateSyncUi();
       if (!silent) toast('სინქრონიზებულია');
@@ -842,6 +873,10 @@ async function syncNow({ silent = false } = {}) {
     }
     throw new Error('SYNC_CONFLICT');
   } catch (error) {
+    if (dirty) {
+      S.save(state);
+      render();
+    }
     updateSyncUi(syncErrorText(error));
     if (!silent) toast(syncErrorText(error));
   } finally {
@@ -869,12 +904,20 @@ function autoSync() {
     }
     return;
   }
+  if (syncTimer) {
+    clearTimeout(syncTimer);
+    syncTimer = null;
+  }
   lastAutoSync = Date.now();
   syncNow({ silent: true });
 }
 
 function flushSync() {
   if (!syncCfg.key) return;
+  if (syncTimer) {
+    clearTimeout(syncTimer);
+    syncTimer = null;
+  }
   if (syncing) {
     pendingSync = true;
     return;
@@ -1136,6 +1179,65 @@ function markAllSeen() {
     }
   });
 }
+
+$('#player-copy').addEventListener('click', async () => {
+  if (!activePlayerUrl) return;
+  try {
+    await navigator.clipboard.writeText(activePlayerUrl);
+    toast('ლინკი დაკოპირებულია');
+  } catch (_) {
+    toast('კოპირება ვერ მოხდა — გამოიყენე „YouTube-ზე გახსნა“');
+  }
+});
+
+// Swipe-to-dismiss for the mobile channel picker bottom sheet.
+(() => {
+  const card = channelDialog.querySelector('.dialog-card');
+  const handle = channelDialog.querySelector('.sheet-handle');
+  const head = channelDialog.querySelector('.dialog-head');
+  let startY = 0;
+  let dy = 0;
+  let dragging = false;
+  const onStart = (e) => {
+    if (!channelDialog.open || !window.matchMedia('(max-width: 980px)').matches) return;
+    if (e.target.closest('button, input, select')) return;
+    startY = e.touches[0].clientY;
+    dy = 0;
+    dragging = true;
+    channelDialog.classList.add('is-dragging');
+  };
+  const onMove = (e) => {
+    if (!dragging) return;
+    dy = Math.max(0, e.touches[0].clientY - startY);
+    card.style.transform = dy ? `translateY(${dy}px)` : '';
+  };
+  const onEnd = () => {
+    if (!dragging) return;
+    dragging = false;
+    channelDialog.classList.remove('is-dragging');
+    card.style.transform = '';
+    if (dy > 80) closeDialog(channelDialog);
+    dy = 0;
+  };
+  for (const elZone of [handle, head]) {
+    if (!elZone) continue;
+    elZone.addEventListener('touchstart', onStart, { passive: true });
+    elZone.addEventListener('touchmove', onMove, { passive: true });
+    elZone.addEventListener('touchend', onEnd);
+    elZone.addEventListener('touchcancel', onEnd);
+  }
+})();
+
+function toggleLayout() {
+  state.settings.layout = (state.settings.layout || 'grid') === 'list' ? 'grid' : 'list';
+  persistSoon();
+  render();
+}
+$('#layout-toggle').addEventListener('click', toggleLayout);
+$('#layout-toggle-mobile').addEventListener('click', () => {
+  $('#toolbar-more').open = false;
+  toggleLayout();
+});
 
 $('#mark-all').addEventListener('click', markAllSeen);
 $('#mark-all-mobile').addEventListener('click', () => {

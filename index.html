@@ -16,10 +16,10 @@
 <link rel="icon" href="favicon/favicon-32x32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="favicon/apple-touch-icon.png">
 <link rel="preload" href="assets/fonts/noto-sans-georgian-georgian.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/tokens.css?v=26">
-<link rel="stylesheet" href="css/style.css?v=26">
-<script src="js/theme.js?v=26" defer></script>
-<script type="module" src="js/app.js?v=26"></script>
+<link rel="stylesheet" href="css/tokens.css?v=27">
+<link rel="stylesheet" href="css/style.css?v=27">
+<script src="js/theme.js?v=27" defer></script>
+<script type="module" src="js/app.js?v=27"></script>
 </head>
 <body>
 <a class="skip" href="#feed">შიგთავსზე გადასვლა</a>
@@ -38,6 +38,8 @@
   <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4V4z"/></symbol>
   <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l9 9-8 8-9-9z"/><circle cx="7.5" cy="8.5" r="1.2"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7-11-7z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4" cy="18" r="1.2" fill="currentColor" stroke="none"/></symbol>
 </svg>
 
 <header class="topbar">
@@ -128,15 +130,24 @@
         <label class="sr" for="search">ძებნა სათაურით</label>
         <input id="search" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="ძებნა სათაურით">
       </div>
-      <button id="mark-all" class="btn toolbar-action" type="button">
-        <svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg>
-        <span class="btn-label" id="mark-all-label">ყველა ნანახად</span>
-      </button>
+      <div class="toolbar-actions">
+        <button id="layout-toggle" class="btn icon layout-toggle" type="button" aria-label="სიის ხედი" title="სიის ხედი" aria-pressed="false">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-list"></use></svg>
+        </button>
+        <button id="mark-all" class="btn toolbar-action" type="button">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg>
+          <span class="btn-label" id="mark-all-label">ყველა ნანახად</span>
+        </button>
+      </div>
       <details id="toolbar-more" class="toolbar-more">
         <summary class="btn icon" aria-label="სხვა მოქმედებები" title="სხვა მოქმედებები">
           <svg class="icon" aria-hidden="true"><use href="#i-more"></use></svg>
         </summary>
         <div class="toolbar-menu">
+          <button id="layout-toggle-mobile" class="btn" type="button" aria-pressed="false">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-list"></use></svg>
+            <span id="layout-toggle-mobile-label">სიის ხედი</span>
+          </button>
           <button id="mark-all-mobile" class="btn" type="button">
             <svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg>
             <span id="mark-all-mobile-label">ყველა ნანახად</span>
@@ -169,6 +180,7 @@
 
 <dialog id="channel-dialog" class="dialog sheet" aria-labelledby="channel-dialog-title">
   <div class="dialog-card">
+    <div class="sheet-handle" aria-hidden="true"><span></span></div>
     <div class="dialog-head">
       <h2 id="channel-dialog-title">არხის არჩევა</h2>
       <div class="dialog-head-actions">
@@ -230,6 +242,9 @@
         <p id="player-channel" class="player-ch"></p>
       </div>
       <div class="player-acts">
+        <button id="player-copy" class="btn icon" type="button" aria-label="ლინკის კოპირება" title="ლინკის კოპირება">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-copy"></use></svg>
+        </button>
         <a id="player-open" class="btn tiny" href="#" target="_blank" rel="noopener noreferrer">YouTube-ზე გახსნა</a>
         <button id="player-close" class="btn icon" type="button" data-dialog-close aria-label="დახურვა">
           <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>

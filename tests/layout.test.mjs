@@ -151,3 +151,19 @@ test('channel list supports unread-first sorting, unread filter segment and grou
   assert.match(css, /\.channel-filter-seg\{/);
   assert.match(css, /\.channel-group-meta\{/);
 });
+
+test('layout toggle, conditional hero, channel monograms, player copy and sheet handle exist', () => {
+  const html = read('index.html');
+  const app = read('js/app.js');
+  const css = read('css/style.css');
+  for (const id of ['layout-toggle', 'layout-toggle-mobile', 'player-copy', 'i-grid', 'i-list']) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+  assert.match(html, /class="sheet-handle"/);
+  assert.match(app, /hasHeroCard/);
+  assert.match(app, /channel-monogram/);
+  assert.match(app, /is-dragging/);
+  assert.match(css, /\.grid\.is-list\{/);
+  assert.match(css, /\.grid\.has-hero \.card:first-child\{/);
+  assert.match(css, /\.channel-monogram\{/);
+});

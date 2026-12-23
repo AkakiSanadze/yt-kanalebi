@@ -26,7 +26,7 @@ function safeThumbUrl(rawThumb, id) {
   }
 }
 
-const blankSettings = () => ({ onlyNew: false, channel: 'all', q: '', lastRefreshAt: null, view: 'feed' });
+const blankSettings = () => ({ onlyNew: false, channel: 'all', q: '', lastRefreshAt: null, view: 'feed', layout: 'grid' });
 
 const blank = () => ({
   v: 1,
@@ -79,11 +79,26 @@ function normalizeIdList(raw) {
   return out;
 }
 
+function normalizeOverrides(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const entries = [];
+  for (const [id, at] of Object.entries(raw)) {
+    if (typeof id !== 'string' || !id) continue;
+    const iso = normalizeIso(at);
+    if (iso) entries.push([id, iso]);
+  }
+  entries.sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const out = {};
+  for (const [id, iso] of entries.slice(0, CAP)) out[id] = iso;
+  return out;
+}
+
 function normalizeChannel(raw) {
   if (!raw || typeof raw.id !== 'string' || !raw.id) return null;
   const seenIds = normalizeIdList(raw.seenIds);
   const seenSet = new Set(seenIds);
   const unseenIds = normalizeIdList(raw.unseenIds).filter((id) => !seenSet.has(id));
+  const overrideAt = normalizeOverrides(raw.overrideAt);
   return {
     id: raw.id,
     title: String(raw.title || raw.id).trim() || raw.id,
@@ -93,7 +108,8 @@ function normalizeChannel(raw) {
     addedAt: normalizeIso(raw.addedAt) || new Date().toISOString(),
     lastSeenAt: normalizeIso(raw.lastSeenAt),
     seenIds,
-    unseenIds
+    unseenIds,
+    overrideAt
   };
 }
 
@@ -169,9 +185,20 @@ function normalizeVideos(raw, channels) {
 
 function pruneOverrides(channels, videos) {
   for (const c of channels) {
-    const valid = new Set((videos[c.id] || []).map((v) => v.id));
+    const list = videos[c.id];
+    // Never wipe per-video overrides when a channel's videos cache hasn't been
+    // fetched yet (e.g. a fresh device syncing before its first refresh).
+    if (!Array.isArray(list) || !list.length) continue;
+    const valid = new Set(list.map((v) => v.id));
     c.seenIds = (c.seenIds || []).filter((id) => valid.has(id));
     c.unseenIds = (c.unseenIds || []).filter((id) => valid.has(id));
+    if (c.overrideAt && typeof c.overrideAt === 'object') {
+      for (const id of Object.keys(c.overrideAt)) {
+        if (!valid.has(id) && (!c.lastSeenAt || c.overrideAt[id] <= c.lastSeenAt)) {
+          delete c.overrideAt[id];
+        }
+      }
+    }
   }
 }
 
@@ -183,7 +210,8 @@ function normalizeSettings(raw, channels) {
     channel: r.channel,
     q: typeof r.q === 'string' ? r.q : '',
     lastRefreshAt,
-    view: r.view === 'saved' ? 'saved' : 'feed'
+    view: r.view === 'saved' ? 'saved' : 'feed',
+    layout: r.layout === 'list' ? 'list' : 'grid'
   };
   if (settings.channel !== 'all' && !channels.some((c) => c.id === settings.channel)) settings.channel = 'all';
   return settings;
@@ -210,10 +238,11 @@ export function load() {
   }
 }
 
-export function importState(raw, baseSettings) {
+export function importState(raw, baseSettings, opts = {}) {
+  const skipPrune = !!(opts && opts.skipPrune);
   const channels = Array.isArray(raw && raw.channels) ? raw.channels.map(normalizeChannel).filter(Boolean) : [];
   const videos = normalizeVideos(raw && raw.videos, channels);
-  pruneOverrides(channels, videos);
+  if (!skipPrune) pruneOverrides(channels, videos);
   const merged = { ...(baseSettings || {}), ...((raw && raw.settings) || {}) };
   return {
     v: 1,
@@ -377,6 +406,7 @@ export function markSeen(state, id, iso) {
   if (!c.lastSeenAt || cleanIso > c.lastSeenAt) c.lastSeenAt = cleanIso;
   c.seenIds = [];
   c.unseenIds = [];
+  c.overrideAt = {};
 }
 
 export function markChannelSeen(state, id, nowIso = new Date().toISOString()) {
@@ -387,10 +417,11 @@ export function markChannelSeen(state, id, nowIso = new Date().toISOString()) {
   markSeen(state, id, target);
 }
 
-export function toggleSeen(state, channelId, videoId) {
+export function toggleSeen(state, channelId, videoId, nowIso = new Date().toISOString()) {
   const c = state.channels.find((x) => x.id === channelId);
   const v = (state.videos[channelId] || []).find((x) => x.id === videoId);
   if (!c || !v) return false;
+  if (!c.overrideAt || typeof c.overrideAt !== 'object') c.overrideAt = {};
   const currentlyNew = isNew(c, v);
   c.seenIds = (c.seenIds || []).filter((id) => id !== videoId);
   c.unseenIds = (c.unseenIds || []).filter((id) => id !== videoId);
@@ -399,6 +430,9 @@ export function toggleSeen(state, channelId, videoId) {
   } else if (c.lastSeenAt && v.published <= c.lastSeenAt) {
     c.unseenIds.push(videoId);
   }
+  const floor = newerIso(c.overrideAt[videoId], c.lastSeenAt);
+  c.overrideAt[videoId] = bumpAfter(nowIso, floor);
+  c.overrideAt = normalizeOverrides(c.overrideAt);
   return true;
 }
 
@@ -453,18 +487,55 @@ function mergeGroup(a, b) {
 }
 
 function mergeChannel(a, b) {
-  const seenSet = new Set([...(a.seenIds || []), ...(b.seenIds || [])]);
-  const unseenSet = new Set([...(a.unseenIds || []), ...(b.unseenIds || [])]);
-  for (const id of seenSet) unseenSet.delete(id);
+  const lastSeenAt = newerIso(a.lastSeenAt, b.lastSeenAt);
+  const aSeen = new Set(a.seenIds || []);
+  const aUnseen = new Set(a.unseenIds || []);
+  const bSeen = new Set(b.seenIds || []);
+  const bUnseen = new Set(b.unseenIds || []);
+  const aAtMap = normalizeOverrides(a.overrideAt);
+  const bAtMap = normalizeOverrides(b.overrideAt);
+  const allIds = new Set([
+    ...aSeen, ...aUnseen, ...bSeen, ...bUnseen,
+    ...Object.keys(aAtMap), ...Object.keys(bAtMap)
+  ]);
+
+  const seenIds = [];
+  const unseenIds = [];
+  const overrideAt = {};
+  for (const id of allIds) {
+    const aState = aSeen.has(id) ? 'seen' : aUnseen.has(id) ? 'unseen' : 'none';
+    const bState = bSeen.has(id) ? 'seen' : bUnseen.has(id) ? 'unseen' : 'none';
+    const aAt = aAtMap[id] || '';
+    const bAt = bAtMap[id] || '';
+    let winState = 'none';
+    let winAt = '';
+    if (aAt > bAt) {
+      winState = aState;
+      winAt = aAt;
+    } else if (bAt > aAt) {
+      winState = bState;
+      winAt = bAt;
+    } else {
+      winAt = aAt || bAt;
+      if (aState === 'seen' || bState === 'seen') winState = 'seen';
+      else if (aState === 'unseen' || bState === 'unseen') winState = 'unseen';
+    }
+    if (winAt && lastSeenAt && winAt <= lastSeenAt) continue;
+    if (winState === 'seen') seenIds.push(id);
+    else if (winState === 'unseen') unseenIds.push(id);
+    if (winAt) overrideAt[id] = winAt;
+  }
+
   return {
     id: a.id,
     title: preferText(a.title, b.title) || a.id,
     url: a.url || b.url,
     ...mergeGroup(a, b),
     addedAt: newerIso(a.addedAt, b.addedAt) || '',
-    lastSeenAt: newerIso(a.lastSeenAt, b.lastSeenAt),
-    seenIds: [...seenSet].sort(),
-    unseenIds: [...unseenSet].sort()
+    lastSeenAt,
+    seenIds: seenIds.sort(),
+    unseenIds: unseenIds.sort(),
+    overrideAt: normalizeOverrides(overrideAt)
   };
 }
 
@@ -575,5 +646,7 @@ export function mergeStates(local, remote) {
   for (const c of channels) delete deletedChannels[c.id];
   for (const s of saved) delete deletedSaved[s.videoId];
 
-  return importState({ channels, videos, saved, deletedChannels, deletedSaved }, left.settings);
+  // skipPrune keeps remote seenIds/unseenIds/overrideAt intact even when this
+  // device hasn't cached a channel's videos yet.
+  return importState({ channels, videos, saved, deletedChannels, deletedSaved }, left.settings, { skipPrune: true });
 }

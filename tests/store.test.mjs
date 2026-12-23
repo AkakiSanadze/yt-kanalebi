@@ -355,3 +355,9 @@ test('setChannelGroup records groupAt and rejects unknown channels', () => {
   assert.equal(s.channels[0].groupAt, '2026-12-10T00:00:00.000Z');
   assert.equal(S.setChannelGroup(s, 'missing', 'x'), false);
 });
+
+test('settings.layout normalizes to grid or list', () => {
+  assert.equal(S.load().settings.layout, 'grid');
+  assert.equal(S.importState({ channels: [], settings: { layout: 'list' } }).settings.layout, 'list');
+  assert.equal(S.importState({ channels: [], settings: { layout: 'weird' } }).settings.layout, 'grid');
+});

@@ -143,3 +143,53 @@ test('mergeStates propagates deleted channels and saved videos via tombstones', 
   assert.equal(readded.deletedSaved.v1, undefined);
   assert.deepEqual(Object.keys(S.syncPayloadState(readded)).sort(), ['channels', 'saved']);
 });
+
+test('mergeStates preserves seenIds/unseenIds on fresh device with empty videos cache', () => {
+  const remote = S.load();
+  S.addChannel(remote, { id: 'UC1', title: 'Alpha', addedAt: '2026-12-01T00:00:00Z' });
+  S.addVideos(remote, 'UC1', [
+    { id: 'v1', published: '2026-12-10T00:00:00Z' },
+    { id: 'v2', published: '2026-12-05T00:00:00Z' }
+  ]);
+  S.markSeen(remote, 'UC1', '2026-12-08T00:00:00Z');
+  S.toggleSeen(remote, 'UC1', 'v1', '2026-12-11T00:00:00Z'); // mark v1 seen
+  S.toggleSeen(remote, 'UC1', 'v2', '2026-12-12T00:00:00Z'); // unmark v2 back to new
+
+  const freshDevice = S.load(); // videos: {}
+  const merged = S.mergeStates(freshDevice, S.syncPayloadState(remote));
+  assert.deepEqual(merged.channels[0].seenIds, ['v1']);
+  assert.deepEqual(merged.channels[0].unseenIds, ['v2']);
+  assert.equal(merged.channels[0].overrideAt.v1, '2026-12-11T00:00:00.000Z');
+  assert.equal(merged.channels[0].overrideAt.v2, '2026-12-12T00:00:00.000Z');
+});
+
+test('mergeStates resolves single-video seen/unseen toggles by timestamp and markChannelSeen wins', () => {
+  const devA = S.load();
+  S.addChannel(devA, { id: 'UC1', title: 'Alpha', addedAt: '2026-12-01T00:00:00Z' });
+  S.addVideos(devA, 'UC1', [{ id: 'v1', published: '2026-12-10T00:00:00Z' }]);
+  S.toggleSeen(devA, 'UC1', 'v1', '2026-12-11T00:00:00Z'); // marked seen
+
+  const devB = S.mergeStates(S.load(), S.syncPayloadState(devA));
+  S.addVideos(devB, 'UC1', [{ id: 'v1', published: '2026-12-10T00:00:00Z' }]);
+  assert.equal(S.isNew(devB.channels[0], devB.videos.UC1[0]), false);
+
+  // User unmarks v1 back to new on devB at a later time.
+  S.toggleSeen(devB, 'UC1', 'v1', '2026-12-12T00:00:00Z');
+  assert.equal(S.isNew(devB.channels[0], devB.videos.UC1[0]), true);
+
+  const syncedAB = S.mergeStates(devA, S.syncPayloadState(devB));
+  const syncedBA = S.mergeStates(devB, S.syncPayloadState(devA));
+  assert.deepEqual(syncedAB.channels[0].seenIds, []);
+  assert.deepEqual(syncedAB.channels[0].unseenIds, []);
+  assert.equal(S.isNew(syncedAB.channels[0], syncedAB.videos.UC1[0]), true);
+  assert.deepEqual(syncedAB.channels, syncedBA.channels);
+
+  // A newer markChannelSeen clears older overrides across devices.
+  S.markChannelSeen(devA, 'UC1', '2026-12-15T00:00:00Z');
+  const afterMarkAll = S.mergeStates(devB, S.syncPayloadState(devA));
+  assert.equal(afterMarkAll.channels[0].lastSeenAt, '2026-12-15T00:00:00.000Z');
+  assert.deepEqual(afterMarkAll.channels[0].seenIds, []);
+  assert.deepEqual(afterMarkAll.channels[0].unseenIds, []);
+  assert.deepEqual(afterMarkAll.channels[0].overrideAt, {});
+  assert.equal(S.isNew(afterMarkAll.channels[0], afterMarkAll.videos.UC1[0]), false);
+});
