@@ -123,6 +123,30 @@ export function filterRows(state) {
   return rows.sort((a, b) => (a.video.published < b.video.published ? 1 : a.video.published > b.video.published ? -1 : 0));
 }
 
+export function newestUnreadPublished(state, channel) {
+  let newest = '';
+  for (const v of (state.videos && state.videos[channel.id]) || []) {
+    if (!S.isNew(channel, v)) continue;
+    if (v.published && v.published > newest) newest = v.published;
+  }
+  return newest;
+}
+
+export function sortChannelsUnreadFirst(state, channels) {
+  const list = Array.isArray(channels) ? [...channels] : [];
+  return list.sort((a, b) => {
+    const ua = S.unread(state, a.id) > 0 ? 1 : 0;
+    const ub = S.unread(state, b.id) > 0 ? 1 : 0;
+    if (ua !== ub) return ub - ua;
+    if (ua) {
+      const pa = newestUnreadPublished(state, a);
+      const pb = newestUnreadPublished(state, b);
+      if (pa !== pb) return pa < pb ? 1 : -1;
+    }
+    return 0;
+  });
+}
+
 export function snapshotSeenState(state, ids) {
   const set = new Set(ids);
   return state.channels

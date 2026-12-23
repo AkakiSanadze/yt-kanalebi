@@ -16,10 +16,10 @@
 <link rel="icon" href="favicon/favicon-32x32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="favicon/apple-touch-icon.png">
 <link rel="preload" href="assets/fonts/noto-sans-georgian-georgian.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/tokens.css?v=25">
-<link rel="stylesheet" href="css/style.css?v=25">
-<script src="js/theme.js?v=25" defer></script>
-<script type="module" src="js/app.js?v=25"></script>
+<link rel="stylesheet" href="css/tokens.css?v=26">
+<link rel="stylesheet" href="css/style.css?v=26">
+<script src="js/theme.js?v=26" defer></script>
+<script type="module" src="js/app.js?v=26"></script>
 </head>
 <body>
 <a class="skip" href="#feed">შიგთავსზე გადასვლა</a>
@@ -76,6 +76,12 @@
     <div class="group-filter-wrap" id="channel-group-filter-wrap" hidden>
       <label class="sr" for="channel-group-filter">ჯგუფის ფილტრი</label>
       <select id="channel-group-filter"></select>
+    </div>
+    <div class="channel-filter-seg" id="channel-unread-filter-wrap" role="group" aria-label="არხების ფილტრი" hidden>
+      <button id="chan-filter-all" class="chan-seg-btn" type="button" data-chan-filter="all" aria-pressed="true">ყველა</button>
+      <button id="chan-filter-new" class="chan-seg-btn" type="button" data-chan-filter="new" aria-pressed="false">
+        ახალი <span id="chan-new-count" class="n" hidden></span>
+      </button>
     </div>
     <div class="channel-scroll">
       <nav id="channels" class="channel-list" aria-label="არხების სია"></nav>
@@ -180,6 +186,12 @@
     <div class="group-filter-wrap" id="channel-group-filter-sheet-wrap" hidden>
       <label class="sr" for="channel-group-filter-sheet">ჯგუფის ფილტრი</label>
       <select id="channel-group-filter-sheet"></select>
+    </div>
+    <div class="channel-filter-seg" id="channel-unread-filter-sheet-wrap" role="group" aria-label="არხების ფილტრი" hidden>
+      <button id="chan-filter-all-sheet" class="chan-seg-btn" type="button" data-chan-filter="all" aria-pressed="true">ყველა</button>
+      <button id="chan-filter-new-sheet" class="chan-seg-btn" type="button" data-chan-filter="new" aria-pressed="false">
+        ახალი <span id="chan-new-count-sheet" class="n" hidden></span>
+      </button>
     </div>
     <div class="channel-scroll sheet-scroll">
       <nav id="channels-mobile" class="channel-list" aria-label="არხების სია"></nav>

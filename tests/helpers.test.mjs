@@ -158,3 +158,27 @@ test('formatDuration formats m:ss and h:mm:ss and hides unknown', () => {
   assert.equal(H.formatDuration(undefined), '');
   assert.equal(H.formatDuration('abc'), '');
 });
+
+test('sortChannelsUnreadFirst floats unread channels by newest unread video and preserves seen order', () => {
+  const s = S.load();
+  S.addChannel(s, { id: 'UC1', title: 'Seen Old' });
+  S.addChannel(s, { id: 'UC2', title: 'Unread Older' });
+  S.addChannel(s, { id: 'UC3', title: 'Seen Newer' });
+  S.addChannel(s, { id: 'UC4', title: 'Unread Newest' });
+  S.addVideos(s, 'UC1', [{ id: 'a1', published: '2026-12-15T00:00:00Z' }]);
+  S.markChannelSeen(s, 'UC1', '2026-12-16T00:00:00Z');
+  S.addVideos(s, 'UC2', [
+    { id: 'b1', published: '2026-12-10T00:00:00Z' },
+    { id: 'b2', published: '2026-12-20T00:00:00Z' }
+  ]);
+  // Mark b2 seen so UC2's newest *unread* video is b1 (Dec 10), not b2 (Dec 20).
+  S.toggleSeen(s, 'UC2', 'b2');
+  S.addVideos(s, 'UC3', [{ id: 'c1', published: '2026-12-18T00:00:00Z' }]);
+  S.markChannelSeen(s, 'UC3', '2026-12-19T00:00:00Z');
+  S.addVideos(s, 'UC4', [{ id: 'd1', published: '2026-12-12T00:00:00Z' }]);
+
+  const sorted = H.sortChannelsUnreadFirst(s, s.channels);
+  assert.deepEqual(sorted.map((c) => c.id), ['UC4', 'UC2', 'UC1', 'UC3']);
+  // Original array is not mutated.
+  assert.deepEqual(s.channels.map((c) => c.id), ['UC1', 'UC2', 'UC3', 'UC4']);
+});

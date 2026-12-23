@@ -99,6 +99,20 @@ button,input{font:inherit}
   width:100%;min-height:44px;padding:8px 12px;font-size:16px;font-family:inherit;
   color:var(--text);background:var(--panel-2);border:1px solid var(--line-strong);border-radius:var(--radius-sm);
 }
+.channel-filter-seg{
+  display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;
+  background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-sm);
+}
+.chan-seg-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:6px 10px;
+  border:0;border-radius:7px;background:transparent;color:var(--text-muted);
+  font-size:.8125rem;font-weight:700;cursor:pointer;white-space:nowrap;
+  transition:background .15s,color .15s;
+}
+.chan-seg-btn:hover:not(:disabled){color:var(--text)}
+.chan-seg-btn:disabled{opacity:.45;cursor:not-allowed}
+.chan-seg-btn[aria-pressed="true"]{background:var(--panel-2);color:var(--text)}
+.chan-seg-btn[aria-pressed="true"] .n{background:var(--accent);color:var(--accent-ink)}
 
 /* არხების სია — დამოუკიდებელი სქროლი, კიდეებზე ჩრდილები */
 .channel-scroll{position:relative;flex:1 1 auto;min-height:0;display:flex}
@@ -151,7 +165,9 @@ button,input{font:inherit}
   padding:10px 6px 2px;font-size:.68rem;font-weight:800;line-height:1.2;
   letter-spacing:.14em;text-transform:uppercase;color:var(--text-dim);
 }
+.channel-group-meta{display:inline-flex;align-items:center;gap:6px;flex:none}
 .channel-group-head .k{font-variant-numeric:tabular-nums;letter-spacing:0;font-size:.7rem}
+.channel-group-head .n{letter-spacing:0;text-transform:none}
 .channel-empty{margin:8px 4px;font-size:.8rem;line-height:1.45;color:var(--text-muted)}
 @media(hover:hover){
   .channel-row:hover .channel-remove,.channel-row:focus-within .channel-remove{opacity:1;pointer-events:auto}

@@ -134,3 +134,20 @@ test('error and offline pages have matching styles in css/style.css', () => {
   assert.match(css, /\.err-page\{/);
   assert.match(css, /\.tag\{/);
 });
+
+test('channel list supports unread-first sorting, unread filter segment and group unread counts', () => {
+  const html = read('index.html');
+  const app = read('js/app.js');
+  const css = read('css/style.css');
+  for (const id of [
+    'channel-unread-filter-wrap', 'chan-filter-all', 'chan-filter-new', 'chan-new-count',
+    'channel-unread-filter-sheet-wrap', 'chan-filter-all-sheet', 'chan-filter-new-sheet', 'chan-new-count-sheet'
+  ]) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+  assert.match(app, /sortChannelsUnreadFirst/);
+  assert.match(app, /channelOnlyNew/);
+  assert.match(app, /managingChannels \? list : H\.sortChannelsUnreadFirst/);
+  assert.match(css, /\.channel-filter-seg\{/);
+  assert.match(css, /\.channel-group-meta\{/);
+});
