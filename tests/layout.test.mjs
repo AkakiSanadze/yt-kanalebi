@@ -141,14 +141,20 @@ test('channel list supports unread-first sorting, unread filter segment and grou
   const css = read('css/style.css');
   for (const id of [
     'channel-unread-filter-wrap', 'chan-filter-all', 'chan-filter-new', 'chan-new-count',
-    'channel-unread-filter-sheet-wrap', 'chan-filter-all-sheet', 'chan-filter-new-sheet', 'chan-new-count-sheet'
+    'channel-unread-filter-sheet-wrap', 'chan-filter-all-sheet', 'chan-filter-new-sheet', 'chan-new-count-sheet',
+    'channel-sort-wrap', 'chan-sort-recent', 'chan-sort-count',
+    'channel-sort-sheet-wrap', 'chan-sort-recent-sheet', 'chan-sort-count-sheet'
   ]) {
     assert.match(html, new RegExp(`id="${id}"`));
   }
   assert.match(app, /sortChannelsUnreadFirst/);
+  assert.match(app, /sortChannelsByUnreadCount/);
   assert.match(app, /channelOnlyNew/);
-  assert.match(app, /managingChannels \? list : H\.sortChannelsUnreadFirst/);
+  assert.match(app, /channelSort === 'count'/);
+  assert.match(app, /managingChannels \? list/);
   assert.match(css, /\.channel-filter-seg\{/);
+  assert.match(css, /\.channel-sort-seg\{/);
+  assert.match(css, /\.chan-sort-btn\{/);
   assert.match(css, /\.channel-group-meta\{/);
 });
 

@@ -132,6 +132,18 @@ export function newestUnreadPublished(state, channel) {
   return newest;
 }
 
+export function sortChannelsByUnreadCount(state, channels) {
+  const list = Array.isArray(channels) ? [...channels] : [];
+  return list.sort((a, b) => {
+    const diff = S.unread(state, b.id) - S.unread(state, a.id);
+    if (diff) return diff;
+    const pa = newestUnreadPublished(state, a);
+    const pb = newestUnreadPublished(state, b);
+    if (pa !== pb) return pa < pb ? 1 : -1;
+    return 0;
+  });
+}
+
 export function sortChannelsUnreadFirst(state, channels) {
   const list = Array.isArray(channels) ? [...channels] : [];
   return list.sort((a, b) => {

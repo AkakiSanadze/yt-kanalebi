@@ -133,6 +133,7 @@ let channelQuery = '';
 let managingChannels = false;
 let channelGroupFilter = 'all';
 let channelOnlyNew = false;
+let channelSort = 'recent';
 let groupTargetId = null;
 
 function syncManageMode() {
@@ -269,13 +270,19 @@ function renderChannelList(container, query) {
     container.append(el('p', 'channel-empty', emptyMsg));
     return;
   }
-  const order = (list) => (managingChannels ? list : H.sortChannelsUnreadFirst(state, list));
+  const order = (list) => (managingChannels ? list
+    : channelSort === 'count' ? H.sortChannelsByUnreadCount(state, list)
+    : H.sortChannelsUnreadFirst(state, list));
   const groupUnread = (list) => list.reduce((sum, c) => sum + S.unread(state, c.id), 0);
   const groups = S.channelGroups(state);
   if (!q && channelGroupFilter === 'all' && groups.length) {
-    for (const group of groups) {
-      const items = channels.filter((c) => c.group === group);
-      if (!items.length) continue;
+    const sections = groups
+      .map((group) => ({ group, items: channels.filter((c) => c.group === group) }))
+      .filter((section) => section.items.length);
+    if (channelSort === 'count') {
+      sections.sort((a, b) => groupUnread(b.items) - groupUnread(a.items));
+    }
+    for (const { group, items } of sections) {
       appendGroupHeading(container, group, items.length, groupUnread(items));
       for (const channel of order(items)) container.append(buildChannelRow(channel));
     }
@@ -338,6 +345,8 @@ function renderChannels() {
   const showUnreadSeg = state.channels.length > 0;
   $('#channel-unread-filter-wrap').hidden = !showUnreadSeg;
   $('#channel-unread-filter-sheet-wrap').hidden = !showUnreadSeg;
+  $('#channel-sort-wrap').hidden = !showUnreadSeg;
+  $('#channel-sort-sheet-wrap').hidden = !showUnreadSeg;
   const unreadChannels = state.channels.filter((c) => S.unread(state, c.id) > 0).length;
   for (const badgeId of ['#chan-new-count', '#chan-new-count-sheet']) {
     const b = $(badgeId);
@@ -347,6 +356,9 @@ function renderChannels() {
   }
   for (const btn of document.querySelectorAll('.chan-seg-btn')) {
     btn.setAttribute('aria-pressed', String((btn.dataset.chanFilter === 'new') === channelOnlyNew));
+  }
+  for (const btn of document.querySelectorAll('.chan-sort-btn')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.chanSort === channelSort));
   }
   renderGroupControls(groups);
   const current = state.settings.channel === 'all'
@@ -439,6 +451,7 @@ function resetFilters() {
   setChannelQuery('');
   channelGroupFilter = 'all';
   channelOnlyNew = false;
+  channelSort = 'recent';
   state.settings.onlyNew = false;
   state.settings.q = '';
   state.settings.channel = 'all';
@@ -1096,6 +1109,14 @@ document.querySelectorAll('.chan-seg-btn').forEach((btn) => {
     const next = btn.dataset.chanFilter === 'new';
     if (channelOnlyNew === next) return;
     channelOnlyNew = next;
+    renderChannels();
+  });
+});
+document.querySelectorAll('.chan-sort-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const next = btn.dataset.chanSort === 'count' ? 'count' : 'recent';
+    if (channelSort === next) return;
+    channelSort = next;
     renderChannels();
   });
 });

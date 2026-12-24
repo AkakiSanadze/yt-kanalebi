@@ -16,10 +16,10 @@
 <link rel="icon" href="favicon/favicon-32x32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="favicon/apple-touch-icon.png">
 <link rel="preload" href="assets/fonts/noto-sans-georgian-georgian.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/tokens.css?v=27">
-<link rel="stylesheet" href="css/style.css?v=27">
-<script src="js/theme.js?v=27" defer></script>
-<script type="module" src="js/app.js?v=27"></script>
+<link rel="stylesheet" href="css/tokens.css?v=28">
+<link rel="stylesheet" href="css/style.css?v=28">
+<script src="js/theme.js?v=28" defer></script>
+<script type="module" src="js/app.js?v=28"></script>
 </head>
 <body>
 <a class="skip" href="#feed">შიგთავსზე გადასვლა</a>
@@ -84,6 +84,10 @@
       <button id="chan-filter-new" class="chan-seg-btn" type="button" data-chan-filter="new" aria-pressed="false">
         ახალი <span id="chan-new-count" class="n" hidden></span>
       </button>
+    </div>
+    <div class="channel-sort-seg" id="channel-sort-wrap" role="group" aria-label="არხების დალაგება" hidden>
+      <button id="chan-sort-recent" class="chan-sort-btn" type="button" data-chan-sort="recent" aria-pressed="true">უახლესი</button>
+      <button id="chan-sort-count" class="chan-sort-btn" type="button" data-chan-sort="count" aria-pressed="false">რაოდენობით</button>
     </div>
     <div class="channel-scroll">
       <nav id="channels" class="channel-list" aria-label="არხების სია"></nav>
@@ -204,6 +208,10 @@
       <button id="chan-filter-new-sheet" class="chan-seg-btn" type="button" data-chan-filter="new" aria-pressed="false">
         ახალი <span id="chan-new-count-sheet" class="n" hidden></span>
       </button>
+    </div>
+    <div class="channel-sort-seg" id="channel-sort-sheet-wrap" role="group" aria-label="არხების დალაგება" hidden>
+      <button id="chan-sort-recent-sheet" class="chan-sort-btn" type="button" data-chan-sort="recent" aria-pressed="true">უახლესი</button>
+      <button id="chan-sort-count-sheet" class="chan-sort-btn" type="button" data-chan-sort="count" aria-pressed="false">რაოდენობით</button>
     </div>
     <div class="channel-scroll sheet-scroll">
       <nav id="channels-mobile" class="channel-list" aria-label="არხების სია"></nav>

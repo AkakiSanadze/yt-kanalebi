@@ -159,6 +159,30 @@ test('formatDuration formats m:ss and h:mm:ss and hides unknown', () => {
   assert.equal(H.formatDuration('abc'), '');
 });
 
+test('sortChannelsByUnreadCount orders channels by unread count descending, then newest unread', () => {
+  const s = S.load();
+  S.addChannel(s, { id: 'UC1', title: 'One' });
+  S.addChannel(s, { id: 'UC2', title: 'Five' });
+  S.addChannel(s, { id: 'UC3', title: 'Zero' });
+  S.addChannel(s, { id: 'UC4', title: 'Three' });
+  S.addChannel(s, { id: 'UC5', title: 'Five Older' });
+  const make = (prefix, n, baseDay) => Array.from({ length: n }, (_, i) => ({
+    id: `${prefix}${i}`,
+    published: `2026-12-${String(baseDay + i).padStart(2, '0')}T00:00:00Z`
+  }));
+  S.addVideos(s, 'UC1', make('a', 1, 10));
+  S.addVideos(s, 'UC2', make('b', 5, 10));
+  S.addVideos(s, 'UC3', make('c', 2, 1));
+  S.addVideos(s, 'UC4', make('d', 3, 10));
+  S.addVideos(s, 'UC5', make('e', 5, 2));
+  S.markChannelSeen(s, 'UC3', '2026-12-05T00:00:00Z');
+
+  const sorted = H.sortChannelsByUnreadCount(s, s.channels);
+  // UC2 and UC5 both have 5 unread — UC2's newest unread (Dec 14) beats UC5's (Dec 6).
+  assert.deepEqual(sorted.map((c) => c.id), ['UC2', 'UC5', 'UC4', 'UC1', 'UC3']);
+  assert.deepEqual(s.channels.map((c) => c.id), ['UC1', 'UC2', 'UC3', 'UC4', 'UC5']);
+});
+
 test('sortChannelsUnreadFirst floats unread channels by newest unread video and preserves seen order', () => {
   const s = S.load();
   S.addChannel(s, { id: 'UC1', title: 'Seen Old' });

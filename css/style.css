@@ -113,6 +113,18 @@ button,input{font:inherit}
 .chan-seg-btn:disabled{opacity:.45;cursor:not-allowed}
 .chan-seg-btn[aria-pressed="true"]{background:var(--panel-2);color:var(--text)}
 .chan-seg-btn[aria-pressed="true"] .n{background:var(--accent);color:var(--accent-ink)}
+.channel-sort-seg{
+  display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;
+  background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-sm);
+}
+.chan-sort-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:6px 10px;
+  border:0;border-radius:7px;background:transparent;color:var(--text-muted);
+  font-size:.8125rem;font-weight:700;cursor:pointer;white-space:nowrap;
+  transition:background .15s,color .15s;
+}
+.chan-sort-btn:hover:not(:disabled){color:var(--text)}
+.chan-sort-btn[aria-pressed="true"]{background:var(--panel-2);color:var(--text)}
 
 /* არხების სია — დამოუკიდებელი სქროლი, კიდეებზე ჩრდილები */
 .channel-scroll{position:relative;flex:1 1 auto;min-height:0;display:flex}
